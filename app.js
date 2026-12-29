@@ -1,5 +1,5 @@
 {
-const VERSION='0.6';
+const VERSION='0.6.1';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;

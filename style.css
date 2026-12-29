@@ -122,3 +122,4 @@ ol{padding-left:22px;margin:12px 0 0}li{margin-top:6px}
 .ord{display:grid;grid-template-columns:26px 1fr 48px 48px;gap:10px;align-items:center;min-height:56px;border-bottom:1.5px solid var(--line)}.ord b{font-weight:600;overflow-wrap:anywhere}
 .ord button{width:48px;height:48px;display:grid;place-items:center;color:var(--acc)}.ord svg{width:26px;stroke-width:2.5}.ord button[disabled]{color:var(--line);cursor:default}
 .ord.nl{grid-template-columns:1fr 48px 48px;padding:8px 0}
+.brand{display:flex;align-items:center;gap:10px}.mark{width:20px;height:30px;flex:none;fill:var(--acc);stroke:none}.mark .pl{fill:var(--plum);stroke:var(--plum);stroke-width:16}
