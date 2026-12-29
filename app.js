@@ -1,5 +1,5 @@
 {
-const VERSION='0.5.3';
+const VERSION='0.6';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -27,7 +27,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
    tutti: dir registi o ideatori, cast attori, nat codici nazione, fold id delle cartelle
    folders: [{id,name}] nelle impostazioni */
 const S={titles:{},key:'',services:[],folders:[],user:null,demo:false,sync:null};
-const U={tab:'now',q:'',res:null,trend:null,lt:'tv',lf:'all',ls:'recent',lq:'',year:null,lv:'all',kind:'dir',grp:null,pick:false,f:{p:'',k:'tv',s:'popularity.desc',g:'',hide:true,page:0,pages:1,items:null,err:null}};
+const U={tab:'now',q:'',res:null,trend:null,lt:'tv',lf:'all',ls:'recent',lq:'',year:null,lv:'all',kind:'dir',grp:null,pick:false,tidy:false,gt:'',gf:'',gs:store.get('achepunto:gs')||'recent',f:{p:'',k:'tv',s:'popularity.desc',g:'',hide:true,page:0,pages:1,items:null,err:null}};
 const cloudOn=!!window.FIREBASE_CONFIG&&!!window.Cloud&&!PREVIEW;
 let ready=!cloudOn;
 
@@ -206,6 +206,8 @@ function ask(title,opts){askF=opts.map(o=>o[1]);$('#ask').innerHTML=`<div role="
 const errBox=(e,act)=>`<div class="empty"><p>${esc(e.message||e)}</p><button class="btn g" style="margin-top:14px" data-act="${act}">Riprova</button></div>`;
 
 /* ---------- categorie e cartelle ---------- */
+const SORT={recent:(a,b)=>lastSeen(b)-lastSeen(a)||b.added-a.added,added:(a,b)=>b.added-a.added,vote:(a,b)=>(b.rating||0)-(a.rating||0)||a.title.localeCompare(b.title,'it'),az:(a,b)=>a.title.localeCompare(b.title,'it'),year:(a,b)=>(+b.year||0)-(+a.year||0),old:(a,b)=>(+a.year||9999)-(+b.year||9999)};
+const GF={todo:['todo'],doing:['doing'],done:['done','par'],stop:['stop']};
 let RN=null;try{RN=new Intl.DisplayNames(['it'],{type:'region'})}catch(e){}
 const nation=c=>{try{return cap(RN.of(c)||c)}catch(e){return c}};
 const same=x=>x;
@@ -222,7 +224,7 @@ const count=l=>{const a=l.filter(t=>t.type==='tv').length,b=l.length-a;return[a?
 const byRecent=(a,b)=>lastSeen(b)-lastSeen(a)||b.added-a.added;
 function groups(kind){const m=new Map();for(const t of Object.values(S.titles))for(const v of KIND[kind].f(t)){if(!m.has(v))m.set(v,[]);m.get(v).push(t)}return m}
 const groupRow=(kind,v,l)=>`<button class="gr" data-act="grp" data-k="${kind}" data-v="${esc(v)}"><span><h3>${esc(KIND[kind].l(v))}</h3><span class="small mut">${count(l)}</span></span><span class="fan">${[...l].sort(byRecent).slice(0,3).map(t=>poster(t,154)).join('')}</span></button>`;
-function enter(kind,v,replace){U.tab='lib';U.lv=kind==='fold'?'fold':'cat';if(kind!=='fold')U.kind=kind;U.grp={kind,v};U.pick=false;try{history[replace?'replaceState':'pushState']({grp:1},'')}catch(e){}render()}
+function enter(kind,v,replace){U.tab='lib';U.lv=kind==='fold'?'fold':'cat';if(kind!=='fold')U.kind=kind;U.grp={kind,v};U.pick=false;U.gt=U.gf='';try{history[replace?'replaceState':'pushState']({grp:1},'')}catch(e){}render()}
 function leaveGroup(){if(history.state&&history.state.grp)history.back();else{U.grp=null;U.pick=false;render()}}
 function setFold(t,id,on){const f=(t.fold||[]).filter(x=>x!==id);t.fold=on?[...f,id]:f;save(t,['fold'])}
 function askName(title,val,fn){
@@ -294,7 +296,10 @@ lib(v){
   if(U.grp)return groupView(v);
   const top=`<div class="tri-tab">${[['all','Titoli'],['cat','Categorie'],['fold','Cartelle']].map(([k,x])=>`<button class="${U.lv===k?'on':''}" aria-pressed="${U.lv===k}" data-act="lv" data-v="${k}">${x}</button>`).join('')}</div>`;
   if(U.lv==='cat'){v.innerHTML=top+`<div class="scroll" style="margin-top:14px">${Object.entries(KIND).filter(([k])=>k!=='fold').map(([k,x])=>`<button class="chip ${U.kind===k?'on':''}" data-act="kind" data-v="${k}">${x.n}</button>`).join('')}</div><input type="search" data-in="lq" placeholder="Filtra" aria-label="Filtra le categorie" value="${esc(U.lq)}" style="margin-top:12px"><div id="lg"></div>`;return drawCats()}
-  if(U.lv==='fold'){const g=groups('fold');v.innerHTML=top+`<div style="margin-top:10px">${S.folders.map(f=>groupRow('fold',f.id,g.get(f.id)||[])).join('')||'<div class="empty">Raggruppa i titoli come vuoi: «Da rivedere», «Natale», «Con le amiche». Uno stesso titolo può stare in più cartelle.</div>'}</div><button class="btn" style="width:100%;margin-top:18px" data-act="newfold">Nuova cartella</button>`;return}
+  if(U.lv==='fold'){
+    const g=groups('fold'),n=S.folders.length,up='<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>',dn='<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
+    if(U.tidy&&n>1){v.innerHTML=top+`<div class="row"><button class="btn" data-act="tidy">Fatto</button><button class="btn g" data-act="foldsort" data-v="az">Dalla A alla Z</button><button class="btn g" data-act="foldsort" data-v="big">Più piene prima</button></div><div style="margin-top:12px">${S.folders.map((f,k)=>`<div class="ord nl"><b>${esc(f.name)}<br><span class="small mut" style="font-weight:400">${count(g.get(f.id)||[])}</span></b><button data-act="foldmove" data-v="${f.id}" data-d="-1" aria-label="Sposta su ${esc(f.name)}" ${k?'':'disabled'}>${up}</button><button data-act="foldmove" data-v="${f.id}" data-d="1" aria-label="Sposta giù ${esc(f.name)}" ${k<n-1?'':'disabled'}>${dn}</button></div>`).join('')}</div>`;return}
+    v.innerHTML=top+`<div class="row"><button class="btn" data-act="newfold">Nuova cartella</button>${n>1?'<button class="btn g" data-act="tidy">Cambia ordine</button>':''}</div><div style="margin-top:10px">${S.folders.map(f=>groupRow('fold',f.id,g.get(f.id)||[])).join('')||'<div class="empty">Raggruppa i titoli come vuoi: «Da rivedere», «Natale», «Con le amiche». Uno stesso titolo può stare in più cartelle.</div>'}</div>`;return}
   const st=U.lt==='tv'?[['all','Tutte'],['doing','In corso'],['par','In pari'],['todo','Da vedere'],['done','Finite'],['stop','Lasciate']]:[['all','Tutti'],['todo','Da vedere'],['done','Visti']];
   const l=Object.values(S.titles).filter(t=>t.type===U.lt),n=k=>k==='all'?l.length:l.filter(t=>state(t)===k).length;
   v.innerHTML=top+`<div class="row"><button class="chip ${U.lt==='tv'?'on':''}" data-act="lt" data-v="tv">Serie</button><button class="chip ${U.lt==='movie'?'on':''}" data-act="lt" data-v="movie">Film</button><select data-ch="ls" aria-label="Ordina" style="width:auto;flex:1">${[['recent','Ultimi guardati'],['added','Ultimi aggiunti'],['vote','Voto più alto'],['az','Titolo A-Z']].map(([k,x])=>`<option value="${k}" ${U.ls===k?'selected':''}>${x}</option>`).join('')}</select></div>
@@ -353,7 +358,9 @@ function groupView(v){
   const head=`<button class="backb" data-act="ungrp">‹ ${fold?'Cartelle':esc(K.n)}</button><h1 class="gt">${esc(K.l(val))}</h1><p class="mut">${count(l)}${l.length?` · ${seen} ${seen===1?'completato':'completati'}`:''}</p>`;
   if(U.pick){const all=Object.values(S.titles).sort((a,b)=>a.title.localeCompare(b.title,'it'));
     v.innerHTML=head+`<div class="row"><button class="btn" data-act="pick">Fatto</button></div><p class="small mut" style="margin-top:12px">Tocca i titoli da mettere nella cartella o da togliere.</p>${all.length?'':'<div class="empty">Prima aggiungi qualche titolo da Cerca.</div>'}<div class="grid">${all.map(t=>{const on=(t.fold||[]).includes(val);return`<button class="c ${on?'sel':''}" aria-pressed="${on}" data-act="topick" data-v="${kOf(t)}">${poster(t)}<span class="mk">${CHECK}</span><h3>${esc(t.title)}</h3></button>`}).join('')}</div>`;return}
-  v.innerHTML=head+(fold?'<div class="row"><button class="btn" data-act="pick">Aggiungi o togli titoli</button><button class="btn g" data-act="renfold">Rinomina</button><button class="btn g" data-act="delfold">Elimina</button></div>':'')+(l.length?`<div class="grid">${l.map(card).join('')}</div>`:'<div class="empty">Nessun titolo qui, per ora.</div>');
+  const show=l.filter(t=>(!U.gt||t.type===U.gt)&&(!U.gf||GF[U.gf].includes(state(t)))).sort(SORT[U.gs]||SORT.recent),op=(a,x)=>a.map(([k,n])=>`<option value="${k}" ${k===x?'selected':''}>${n}</option>`).join('');
+  const bar=l.length>1?`<div class="row" style="flex-wrap:nowrap;margin-top:18px">${[['','Tutti'],['tv','Serie'],['movie','Film']].map(([k,n])=>`<button class="chip ${U.gt===k?'on':''}" aria-pressed="${U.gt===k}" data-act="gt" data-v="${k}">${n}</button>`).join('')}</div><div class="row" style="flex-wrap:nowrap;margin-top:10px"><select data-ch="gf" aria-label="Stato">${op([['','Visti e non'],['todo','Da vedere'],['doing','In corso'],['done','Visti o in pari'],['stop','Lasciati']],U.gf)}</select><select data-ch="gs" aria-label="Ordina">${op([['recent','Ultimi guardati'],['added','Ultimi aggiunti'],['vote','Voto più alto'],['az','Titolo A-Z'],['year','Più recenti'],['old','Più vecchi']],U.gs)}</select></div>`:'';
+  v.innerHTML=head+(fold?'<div class="row"><button class="btn" data-act="pick">Aggiungi o togli titoli</button><button class="btn g" data-act="renfold">Rinomina</button><button class="btn g" data-act="delfold">Elimina</button></div>':'')+bar+(show.length?`<div class="grid">${show.map(card).join('')}</div>`:`<div class="empty">${l.length?'Nessun titolo con questi filtri.':'Nessun titolo qui, per ora.'}</div>`);
 }
 let findErr=null;
 async function drawPlat(){
@@ -395,7 +402,7 @@ function drawLib(){
   if(U.lv==='cat')return drawCats();
   const el=$('#lg');if(!el)return;const q=U.lq.trim().toLowerCase();
   const l=Object.values(S.titles).filter(t=>t.type===U.lt&&(U.lf==='all'||state(t)===U.lf)&&(!q||t.title.toLowerCase().includes(q)));
-  l.sort({recent:(a,b)=>lastSeen(b)-lastSeen(a)||b.added-a.added,added:(a,b)=>b.added-a.added,vote:(a,b)=>(b.rating||0)-(a.rating||0),az:(a,b)=>a.title.localeCompare(b.title,'it')}[U.ls]);
+  l.sort(SORT[U.ls]);
   el.innerHTML=l.length?`<div class="grid">${l.map(card).join('')}</div>`:'<div class="empty">Niente qui, per ora.</div>';
 }
 let PL=null;
@@ -544,11 +551,14 @@ function mark(t,keys,w){for(const k of keys)if(!(k in t.eps))t.eps[k]=w;t.stop=f
 const whenAsk=(title,fn)=>ask(title,[['Adesso',()=>fn(Date.now())],['In passato',()=>fn(0)]]);
 function after(){if(CUR)drawDetail();else render(true)}
 const ACT={
-tab(v){U.tab=v;U.pq='';U.grp=null;U.pick=false;findErr=null;render()},
-lv(v){U.lv=v;U.lq='';render()},kind(v){U.kind=v;U.lq='';render(true)},
+tab(v){U.tab=v;U.tidy=false;U.pq='';U.grp=null;U.pick=false;findErr=null;render()},
+lv(v){U.lv=v;U.tidy=false;U.lq='';render()},kind(v){U.kind=v;U.lq='';render(true)},
 grp(v,b){enter(b.dataset.k,v)},ungrp:leaveGroup,
 goto(v,b){const k=b.dataset.k;hideSheet();U.lq='';enter(k,v,!!(history.state&&history.state.sheet))},
 name(){const n=$('#fname').value.trim();if(!n)return $('#fname').focus();$('#ask').hidden=true;askF[0](n)},
+tidy(){U.tidy=!U.tidy;render()},gt(v){U.gt=v;render(true)},
+foldsort(v){const g=groups('fold'),n=f=>(g.get(f.id)||[]).length;S.folders=[...S.folders].sort(v==='az'?(a,b)=>a.name.localeCompare(b.name,'it'):(a,b)=>n(b)-n(a)||a.name.localeCompare(b.name,'it'));saveSettings();render(true)},
+foldmove(v,b){const a=[...S.folders],n=a.findIndex(f=>f.id===v),m=n+ +b.dataset.d;if(n<0||m<0||m>=a.length)return;[a[n],a[m]]=[a[m],a[n]];S.folders=a;saveSettings();render(true);const q=d=>$(`[data-act=foldmove][data-v="${v}"][data-d="${d}"]:not([disabled])`),e=q(b.dataset.d)||q(-b.dataset.d);e&&e.focus({preventScroll:true})},
 newfold(){newFolder(f=>{enter('fold',f.id);U.pick=Object.keys(S.titles).length>0;render()})},
 foldnew(){const id=CUR.k;newFolder(f=>{const t=S.titles[id];if(t)setFold(t,f.id,true);after()})},
 fold(id){const t=cur();setFold(t,id,!(t.fold||[]).includes(id));drawDetail()},
@@ -599,7 +609,7 @@ impgo(){const q=IMP.items.some(x=>x.k==='movie'&&x.s==='?'&&x.hit&&!x.skip);if(q
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b.dataset.v,b)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.in==='q')onQ(t.value);else if(t.dataset.in==='pq'){U.pq=t.value;drawServices()}else if(t.dataset.in==='lq'){U.lq=t.value;drawLib()}else if(t.id==='note'){clearTimeout(noteT);noteT=setTimeout(flushNote,700)}});
-document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='fs'||c==='fg'){U.f[c[1]]=t.value;t.blur();browse()}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
+document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='gf'||c==='gs'){U[c]=t.value;if(c==='gs')store.set('achepunto:gs',t.value);t.blur();render(true)}else if(c==='fs'||c==='fg'){U.f[c[1]]=t.value;t.blur();browse()}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fname'){e.preventDefault();return ACT.name()}if(e.key!=='Escape')return;if(!$('#ask').hidden)$('#ask').hidden=true;else if(!$('#sheet').hidden)closeSheet()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else refresh()});
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
