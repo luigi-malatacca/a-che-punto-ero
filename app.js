@@ -1,5 +1,5 @@
 {
-const VERSION='0.6.1';
+const VERSION='0.6.2';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -191,9 +191,15 @@ function strip(t,n){
   const a=airedIn(t,s);let nx=false;
   return`<div class="strip" aria-hidden="true">${Array.from({length:s.c},(_,i)=>{const on=(n+'x'+(i+1))in t.eps;if(on)return'<i class="s"></i>';if(i+1>a)return'<i class="f"></i>';if(!nx){nx=true;return'<i class="k"></i>'}return'<i></i>'}).join('')}</div>`;
 }
+/* cartelle del titolo, sotto la locandina; dentro una cartella mostra solo le altre */
+const FOLDER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.500A2.500 2.500 0 0 1 5.500 4h3.600c.6 0 1.200.3 1.600.7l1.500 1.800h6.300A2.500 2.500 0 0 1 21 9v8.500a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17.500z"/></svg>';
+function foldLine(t){
+  const here=U.tab==='lib'&&U.grp&&U.grp.kind==='fold'?U.grp.v:'',f=S.folders.filter(x=>x.id!==here&&(t.fold||[]).includes(x.id));
+  return f.length?`<span class="fl" title="${esc(f.map(x=>x.name).join(', '))}">${FOLDER}<span>${esc(f[0].name)}</span>${f.length>1?`<b>+${f.length-1}</b>`:''}</span>`:'';
+}
 function card(t){
   const mineT=S.titles[t.type+'_'+t.id],st=mineT&&label(mineT);
-  return`<button class="c" data-act="open" data-v="${t.type}_${t.id}">${poster(t)}${st?`<span class="tag ${['par','done'].includes(state(mineT))?'ok':''}">${st}</span>`:''}<h3>${esc(t.title)}</h3><span class="small mut">${t.type==='tv'?'Serie':'Film'}${t.year?' · '+esc(t.year):''}${mineT&&mineT.rating?' · '+mineT.rating+'★':''}</span></button>`;
+  return`<button class="c" data-act="open" data-v="${t.type}_${t.id}">${poster(t)}${st?`<span class="tag ${['par','done'].includes(state(mineT))?'ok':''}">${st}</span>`:''}<h3>${esc(t.title)}</h3><span class="small mut">${t.type==='tv'?'Serie':'Film'}${t.year?' · '+esc(t.year):''}${mineT&&mineT.rating?' · '+mineT.rating+'★':''}</span>${mineT?foldLine(mineT):''}</button>`;
 }
 function line(t){
   const i=info(t),k=kOf(t),p=onWhat(t);

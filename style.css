@@ -123,3 +123,4 @@ ol{padding-left:22px;margin:12px 0 0}li{margin-top:6px}
 .ord button{width:48px;height:48px;display:grid;place-items:center;color:var(--acc)}.ord svg{width:26px;stroke-width:2.5}.ord button[disabled]{color:var(--line);cursor:default}
 .ord.nl{grid-template-columns:1fr 48px 48px;padding:8px 0}
 .brand{display:flex;align-items:center;gap:10px}.mark{width:20px;height:30px;flex:none;fill:var(--acc);stroke:none}.mark .pl{fill:var(--plum);stroke:var(--plum);stroke-width:16}
+.fl{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:14px;font-weight:600;color:var(--acc)}.fl svg{width:15px;height:15px;flex:none;fill:currentColor;stroke:none}.fl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl b{flex:none;font-weight:600}
