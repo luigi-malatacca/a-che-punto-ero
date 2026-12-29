@@ -1,5 +1,5 @@
 {
-const VERSION='0.4.1';
+const VERSION='0.5';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -27,7 +27,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
    tutti: dir registi o ideatori, cast attori, nat codici nazione, fold id delle cartelle
    folders: [{id,name}] nelle impostazioni */
 const S={titles:{},key:'',services:[],folders:[],user:null,demo:false,sync:null};
-const U={tab:'now',q:'',res:null,trend:null,lt:'tv',lf:'all',ls:'recent',lq:'',year:null,lv:'all',kind:'dir',grp:null,pick:false};
+const U={tab:'now',q:'',res:null,trend:null,lt:'tv',lf:'all',ls:'recent',lq:'',year:null,lv:'all',kind:'dir',grp:null,pick:false,f:{p:'',k:'tv',s:'popularity.desc',g:'',hide:true,page:0,pages:1,items:null,err:null}};
 const cloudOn=!!window.FIREBASE_CONFIG&&!!window.Cloud&&!PREVIEW;
 let ready=!cloudOn;
 
@@ -81,7 +81,7 @@ async function api(path,params={}){
   return r.json();
 }
 const norm=(r,type)=>({id:r.id,type,title:r.title||r.name||'',year:(r.release_date||r.first_air_date||'').slice(0,4),poster:r.poster_path||null});
-const provs=a=>{const m=new Map();for(const x of a||[]){if(/with ads|con pubblicit/i.test(x.provider_name))continue;m.set(x.provider_id,{i:x.provider_id,n:x.provider_name,l:x.logo_path||null})}return[...m.values()]};
+const provs=a=>{const m=new Map();for(const x of a||[]){if(!x.provider_name||/with ads|con pubblicit/i.test(x.provider_name))continue;m.set(x.provider_id,{i:x.provider_id,n:x.provider_name,l:x.logo_path||null})}return[...m.values()]};
 async function search(q){
   if(S.demo)return DEMO.filter(d=>d.title.toLowerCase().includes(q.toLowerCase()));
   const d=await api('/search/multi',{query:q,include_adult:'false'});
@@ -90,6 +90,29 @@ async function search(q){
 async function trending(){
   if(S.demo)return DEMO;
   const d=await api('/trending/all/week');return d.results.filter(r=>r.media_type==='tv'||r.media_type==='movie').map(r=>norm(r,r.media_type));
+}
+/* catalogo di una piattaforma, o di tutte le proprie (p='mine') */
+const wanted=p=>p==='mine'?S.services:[+p];
+async function discover(f,page){
+  const ids=wanted(f.p);
+  if(S.demo){let l=DEMO.filter(d=>d.type===f.k&&ids.includes(d.p)&&(!f.g||d.g.includes(f.g)));return{items:l.map(d=>({...d,genres:d.g})),pages:1}}
+  const day=f.k==='tv'?'first_air_date':'primary_release_date',q={watch_region:'IT',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate|free|ads',include_adult:'false',sort_by:f.s==='new'?day+'.desc':f.s,page};
+  if(f.g)q.with_genres=f.g;
+  if(f.s==='vote_average.desc')q['vote_count.gte']=f.k==='tv'?150:300;
+  if(f.s==='new'){q[day+'.lte']=today();q['vote_count.gte']=5}
+  const d=await api('/discover/'+f.k,q);return{items:d.results.map(x=>norm(x,f.k)),pages:Math.min(d.total_pages||1,500)};
+}
+const GEN={};
+async function genreList(k){
+  if(S.demo)return[...new Set(DEMO.filter(d=>d.type===k).flatMap(d=>d.g))].map(n=>({id:n,name:n}));
+  return GEN[k]||(GEN[k]=(await api('/genre/'+k+'/list')).genres||[]);
+}
+const onCache=new Map();
+async function streamsOn(t){
+  if(S.demo)return[(DEMO.find(d=>d.id===t.id)||{}).p];
+  const k=t.type+t.id;if(onCache.has(k))return onCache.get(k);
+  const w=((await api('/'+t.type+'/'+t.id+'/watch/providers')).results||{}).IT||{},l=[...(w.flatrate||[]),...(w.free||[]),...(w.ads||[])].map(x=>x.provider_id);
+  onCache.set(k,l);return l;
 }
 const seasonCache=new Map();
 async function season(id,n){
@@ -263,7 +286,7 @@ cal(v){
     +(past.length?`<h2 style="margin-top:44px">Usciti da poco, ancora da vedere</h2>${block(past.reverse())}`:'');
 },
 find(v){
-  v.innerHTML=`<h2>Cerca una serie o un film</h2><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Titolo" aria-label="Titolo" data-in="q" value="${esc(U.q)}">${demoNote()}<div id="res"></div>`;drawFind();
+  v.innerHTML=`<h2>Cerca una serie o un film</h2><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Titolo" aria-label="Titolo" data-in="q" value="${esc(U.q)}"><div class="scroll" id="fp" style="margin-top:12px;min-height:48px"></div>${demoNote()}<div id="res"></div>`;drawPlat();drawFind();
 },
 lib(v){
   if(U.grp)return groupView(v);
@@ -331,15 +354,40 @@ function groupView(v){
   v.innerHTML=head+(fold?'<div class="row"><button class="btn" data-act="pick">Aggiungi o togli titoli</button><button class="btn g" data-act="renfold">Rinomina</button><button class="btn g" data-act="delfold">Elimina</button></div>':'')+(l.length?`<div class="grid">${l.map(card).join('')}</div>`:'<div class="empty">Nessun titolo qui, per ora.</div>');
 }
 let findErr=null;
+async function drawPlat(){
+  if(!PL)try{await loadPlat()}catch(e){return}
+  const el=$('#fp');if(!el)return;const x=el.scrollLeft,my=PL.filter(p=>S.services.includes(p.i)),l=[...my,...PL.filter(p=>!my.includes(p))];
+  const b=(v,h)=>`<button class="chip pc ${String(U.f.p)===String(v)?'on':''}" aria-pressed="${String(U.f.p)===String(v)}" data-act="plat" data-v="${v}">${h}</button>`;
+  el.innerHTML=b('','Tutte')+(my.length>1?b('mine','Le mie'):'')+l.map(p=>b(p.i,logo(p)+esc(p.n))).join('');el.scrollLeft=x;
+}
+let browseN=0;
+async function browse(more){
+  const f=U.f,n=++browseN;if(!more){f.items=null;f.page=0;f.pages=1}f.err=null;f.busy=true;if(!more)drawFind();
+  const add=[],seen=new Set((f.items||[]).map(t=>t.id));
+  try{for(let i=0;i<5&&add.length<15&&f.page<f.pages;i++){const d=await discover(f,f.page+1);if(n!==browseN)return;f.page++;f.pages=d.pages;for(const t of d.items)if(!seen.has(t.id)&&!(f.hide&&S.titles[t.type+'_'+t.id])){seen.add(t.id);add.push(t)}}}
+  catch(e){if(n!==browseN)return;f.err=e}
+  f.items=[...(f.items||[]),...add];f.busy=false;drawFind();
+}
+const platName=p=>p==='mine'?'le tue piattaforme':((PL||[]).find(x=>x.i===+p)||{n:'questa piattaforma'}).n;
+async function drawBrowse(el){
+  const f=U.f;let g=[];try{g=await genreList(f.k)}catch(e){}
+  if(!el.isConnected||U.q.trim()||!f.p)return;
+  const opt=(l,v)=>l.map(([k,x])=>`<option value="${esc(k)}" ${String(v)===String(k)?'selected':''}>${esc(x)}</option>`).join('');
+  el.innerHTML=`<div class="row"><button class="chip ${f.k==='tv'?'on':''}" data-act="fk" data-v="tv">Serie</button><button class="chip ${f.k==='movie'?'on':''}" data-act="fk" data-v="movie">Film</button><button class="chip ${f.hide?'on':''}" aria-pressed="${f.hide}" data-act="fhide">Solo nuovi per me</button></div>
+  <div class="row" style="flex-wrap:nowrap"><select data-ch="fs" aria-label="Ordina">${opt([['popularity.desc','Più popolari'],['vote_average.desc','Più votati'],['new','Ultime uscite']],f.s)}</select><select data-ch="fg" aria-label="Genere">${opt([['','Tutti i generi'],...g.map(x=>[x.id,x.name])],f.g)}</select></div>
+  ${!f.items?'<p class="load">Carico…</p>':f.items.length?`<div class="grid">${f.items.map(card).join('')}</div>`:f.err?'':`<div class="empty">Niente da mostrare con questi filtri.</div>`}
+  ${f.err?errBox(f.err,'fmore'):f.items&&f.page<f.pages?`<button class="btn g" style="width:100%;margin-top:20px" data-act="fmore">${f.busy?'Carico…':'Mostra altri'}</button>`:''}`;
+}
 async function drawFind(){
   const el=$('#res');if(!el)return;
+  if(!U.q.trim()&&U.f.p)return drawBrowse(el);
   if(findErr){el.innerHTML=errBox(findErr,'refind');return}
-  if(U.q.trim()){el.innerHTML=!U.res?'<p class="load">Cerco…</p>':U.res.length?`<div class="grid">${U.res.map(card).join('')}</div>`:'<div class="empty">Nessun titolo trovato. Prova con il titolo originale.</div>';return}
+  if(U.q.trim()){el.innerHTML=!U.res?'<p class="load">Cerco…</p>':U.res.length?`${U.f.p?`<p class="small mut" style="margin-top:14px">Solo titoli su ${esc(platName(U.f.p))}.</p>`:''}<div class="grid">${U.res.map(card).join('')}</div>`:`<div class="empty">${U.f.p&&U.cut?`Trovato, ma non su ${esc(platName(U.f.p))}.<br><button class="btn g" style="margin-top:14px" data-act="plat" data-v="">Cerca su tutte</button>`:'Nessun titolo trovato. Prova con il titolo originale.'}</div>`;return}
   if(!U.trend){el.innerHTML='<p class="load">Carico…</p>';try{U.trend=await trending()}catch(e){findErr=e}return drawFind()}
   el.innerHTML=`<h2>Di cui si parla questa settimana</h2><div class="grid">${U.trend.map(card).join('')}</div>`;
 }
 let qt;
-function onQ(q){U.q=q;U.res=null;findErr=null;clearTimeout(qt);if(!q.trim())return drawFind();qt=setTimeout(async()=>{drawFind();try{const r=await search(q.trim());if(U.q!==q)return;U.res=r}catch(e){if(U.q!==q)return;findErr=e}drawFind()},350)}
+function onQ(q){U.q=q;U.res=null;findErr=null;clearTimeout(qt);if(!q.trim())return drawFind();qt=setTimeout(async()=>{drawFind();try{const fp=U.f.p;let r=await search(q.trim());if(fp){const n=r.length,ids=wanted(fp);r=(await Promise.all(r.map(async t=>(await streamsOn(t).catch(()=>[])).some(i=>ids.includes(i))?t:null))).filter(Boolean);U.cut=n>r.length}if(U.q!==q||U.f.p!==fp)return;U.res=r}catch(e){if(U.q!==q)return;findErr=e}drawFind()},350)}
 const lastSeen=t=>t.type==='movie'?t.seen||0:info(t).last;
 function drawLib(){
   if(U.lv==='cat')return drawCats();
@@ -351,11 +399,12 @@ function drawLib(){
 let PL=null;
 async function drawServices(){
   const put=h=>{const el=$('#sv');if(el)el.innerHTML=h};
-  if(!PL)try{
+  if(!PL)try{await loadPlat()}catch(e){return put(`<span class="mut">${esc(e.message)}</span>`)}
+  put(PL.map(p=>`<button class="pv ${S.services.includes(p.i)?'m':''}" aria-pressed="${S.services.includes(p.i)}" data-act="svc" data-v="${p.i}">${logo(p)}${esc(p.n)}</button>`).join(''));
+}
+async function loadPlat(){
     if(S.demo)PL=DP;else{const[a,b]=await Promise.all(['tv','movie'].map(t=>api('/watch/providers/'+t,{watch_region:'IT'})));
       const pr=x=>(x.display_priorities&&x.display_priorities.IT)??999;PL=provs([...a.results,...b.results].sort((x,y)=>pr(x)-pr(y))).slice(0,36)}
-  }catch(e){return put(`<span class="mut">${esc(e.message)}</span>`)}
-  put(PL.map(p=>`<button class="pv ${S.services.includes(p.i)?'m':''}" aria-pressed="${S.services.includes(p.i)}" data-act="svc" data-v="${p.i}">${logo(p)}${esc(p.n)}</button>`).join(''));
 }
 
 /* ---------- importa elenco ----------
@@ -520,14 +569,16 @@ rm(){const t=cur(),k=CUR.k;ask('Eliminare «'+t.title+'» con episodi, voto e no
 lt(v){U.lt=v;U.lf='all';render()},lf(v){U.lf=v;render(true)},
 year(v){U.year=v==='all'?v:+v;render()},
 col(v){$('#colinfo').textContent=v},
-svc(v){const i=+v,a=S.services;S.services=a.includes(i)?a.filter(x=>x!==i):[...a,i];saveSettings();drawServices()},
+svc(v){const i=+v,a=S.services;S.services=a.includes(i)?a.filter(x=>x!==i):[...a,i];saveSettings();if(U.f.p==='mine'){U.f.p='';U.f.items=null}drawServices()},
+plat(v){U.f.p=v==='mine'?v:v?+v:'';findErr=null;U.f.g='';drawPlat();if(U.q.trim())onQ(U.q);else if(U.f.p)browse();else drawFind()},
+fk(v){U.f.k=v;U.f.g='';browse()},fhide(){U.f.hide=!U.f.hide;browse()},fmore(b,el){el.textContent='Carico…';browse(!!U.f.items)},
 refind(){findErr=null;U.q.trim()?onQ(U.q):drawFind()},
 async savekey(b,el){const k=$('#key').value.trim();if(!k)return toast('Incolla la chiave TMDB');const old=S.key;S.key=k;el.disabled=true;
-  try{await api('/configuration');saveSettings();PL=null;U.trend=null;toast('Catalogo collegato');render();refresh()}catch(e){S.key=old;el.disabled=false;toast(e.message)}},
+  try{await api('/configuration');saveSettings();PL=null;U.trend=null;U.f.p='';U.f.items=null;toast('Catalogo collegato');render();refresh()}catch(e){S.key=old;el.disabled=false;toast(e.message)}},
 login(){Cloud.signIn().catch(e=>{if(!/popup-closed|cancelled/.test(e.code||''))toast(e.code==='auth/popup-blocked'?'Il browser ha bloccato la finestra di Google: consentila e riprova':e.code==='auth/unauthorized-domain'?'Questo indirizzo va autorizzato in Firebase':'Accesso non riuscito. Riprova.')})},
 logout(){ask('Uscire dall\'account?',[['Esci',()=>Cloud.leave()]])},
 demo(){startDemo();render()},
-exitdemo(){S.demo=false;S.titles={};S.services=[];S.folders=[];U.grp=null;seasonCache.clear();PL=null;U.trend=null;U.q='';U.tab='now';if(!cloudOn)Object.assign(S,localState());render()},
+exitdemo(){S.demo=false;S.titles={};S.services=[];S.folders=[];U.grp=null;seasonCache.clear();PL=null;U.trend=null;U.f.p='';U.f.items=null;U.q='';U.tab='now';if(!cloudOn)Object.assign(S,localState());render()},
 export(){const b=new Blob([JSON.stringify({app:'achepunto',v:1,date:today(),services:S.services,folders:S.folders,titles:S.titles},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='a-che-punto-ero-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)},
 import(){$('#file').click()},
 impskip(n){const i=IMP.items[n];i.skip=!i.skip;render(true)},
@@ -539,7 +590,7 @@ impgo(){const q=IMP.items.some(x=>x.k==='movie'&&x.s==='?'&&x.hit&&!x.skip);if(q
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b.dataset.v,b)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.in==='q')onQ(t.value);else if(t.dataset.in==='lq'){U.lq=t.value;drawLib()}else if(t.id==='note'){clearTimeout(noteT);noteT=setTimeout(flushNote,700)}});
-document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
+document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='fs'||c==='fg'){U.f[c[1]]=t.value;t.blur();browse()}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fname'){e.preventDefault();return ACT.name()}if(e.key!=='Escape')return;if(!$('#ask').hidden)$('#ask').hidden=true;else if(!$('#sheet').hidden)closeSheet()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else refresh()});
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -575,7 +626,7 @@ function demoMeta(d){
   return m;
 }
 function startDemo(){
-  S.demo=true;S.titles={};S.services=[8,222,1899];seasonCache.clear();PL=null;U.trend=null;U.year=null;U.tab='now';
+  S.demo=true;S.titles={};S.services=[8,222,1899];seasonCache.clear();PL=null;U.trend=null;U.f.p='';U.f.items=null;U.year=null;U.tab='now';
   const day=864e5,now=Date.now(),put=(id,fn)=>{const t=clean(newTitle(demoMeta(DEMO.find(d=>d.id===id))));t.added=now-id*1e6;fn&&fn(t);t.u=now;S.titles[kOf(t)]=t};
   const eps=(n,ago,step,r=0,note='')=>t=>{const all=t.seasons.flatMap(s=>Array.from({length:s.c},(_,i)=>s.n+'x'+(i+1))).slice(0,n);all.forEach((k,i)=>t.eps[k]=now-(ago+(n-1-i)*step)*day);t.rating=r;t.note=note};
   put(101,eps(20,1,4));put(102,eps(11,3,9));put(103,eps(22,8,12,5,'Da vedere solo insieme.'));put(104,eps(5,95,3));put(105,eps(12,30,6,4));put(106,eps(18,140,5,5));put(107);
