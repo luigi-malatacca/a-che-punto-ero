@@ -1,5 +1,5 @@
 {
-const VERSION='0.5';
+const VERSION='0.5.1';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -663,5 +663,10 @@ else if(cloudOn)Cloud.init(window.FIREBASE_CONFIG,onUser,window.FIREBASE_EMULATO
 else Object.assign(S,localState());
 render();
 if(!cloudOn)refresh();
-if('serviceWorker'in navigator&&location.protocol==='https:'&&!PREVIEW)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&isSecureContext&&!PREVIEW){
+  /* controlla gli aggiornamenti all'apertura e ogni volta che si torna sull'app */
+  let had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}toast('Nuova versione pronta','Aggiorna',()=>location.reload());clearTimeout(tt)});
+}
 }
