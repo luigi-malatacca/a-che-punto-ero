@@ -115,3 +115,6 @@ ol{padding-left:22px;margin:12px 0 0}li{margin-top:6px}
 :is(.btn,.chip){border-radius:999px}
 .strip .k,.hero .strip .k{background:#fff}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.off{opacity:.45}.lk{color:var(--acc);font-weight:600;font-size:15px;min-height:40px}
+.impgo{position:sticky;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))!important;display:flex;gap:10px;padding:12px 0;background:var(--bg)}.impgo .btn:first-child{flex:1}
+.fix{max-height:52vh;overflow-y:auto}

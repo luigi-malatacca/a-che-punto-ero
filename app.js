@@ -1,5 +1,5 @@
 {
-const VERSION='0.3';
+const VERSION='0.4';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -130,7 +130,7 @@ async function details(type,id){
     }
   }
   const rent=provs([...(w.rent||[]),...(w.buy||[])]);
-  return{meta:m,over:d.overview||'',rent,link:w.link||''};
+  return{meta:m,over:d.overview||'',rent,link:w.link||'',lastAir:d.last_air_date||'',starts:(d.seasons||[]).map(x=>({n:x.season_number,d:x.air_date||''}))};
 }
 const META=['back','dir','cast','nat','title','year','poster','genres','prov','m','run','rel','seasons','ended','up','air'];
 function applyMeta(k,meta){const t=S.titles[k];if(!t)return;const f=META.filter(x=>meta[x]!==undefined);for(const x of f)t[x]=meta[x];save(t,f)}
@@ -210,7 +210,7 @@ function newFolder(done){askName('Nuova cartella','',n=>{const f={id:'c'+Date.no
 function render(keep){
   const v=$('#view'),y=scrollY;
   const gate=!ready?'load':cloudOn&&!S.user&&!S.demo?'login':!S.key&&!S.demo&&!Object.keys(S.titles).length?'key':'';
-  $('#tabs').hidden=$('#gear').hidden=!!gate;
+  $('#tabs').hidden=$('#gear').hidden=!!gate||U.tab==='imp';
   document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.v===U.tab;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   if(gate==='load')v.innerHTML='<p class="load">Carico…</p>';
   else if(gate==='login')v.innerHTML=`<div class="hero none"><h1>Riprendi da dove eri rimasta</h1><p style="margin:12px 0 0">Segna ogni episodio e ogni film. Al resto pensa l'app: qual è il prossimo, quando esce, dove vederlo.</p><button class="btn" data-act="login">Entra con Google</button></div><p class="small mut" style="margin-top:18px">L'accesso serve a non perdere lo storico se cambi telefono.</p><div class="row"><button class="btn g" data-act="demo">Prova con dati di esempio</button></div>`;
@@ -220,6 +220,7 @@ function render(keep){
 }
 /* ridisegna senza disturbare chi sta scrivendo */
 function soft(){
+  if(U.tab==='imp')return;
   const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
   render(true);if(CUR&&!$('#sheet').hidden)drawDetail();
 }
@@ -307,7 +308,7 @@ me(v){
     :'<p class="note">Il salvataggio online non è ancora attivo: lo storico è solo su questo telefono. Quando verrà attivato, passerà da solo nell\'account.</p>'}
   <h2>Le tue piattaforme</h2><p class="mut small">Quelle a cui sei abbonata saranno indicate per prime.</p><div class="logos" id="sv"><span class="mut">Carico…</span></div>
   ${S.demo?'':`<h2>Catalogo</h2><label class="field" style="margin:0">Chiave TMDB<input id="key" type="password" value="${esc(S.key)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="row"><button class="btn g" data-act="savekey">Salva chiave</button></div>
-  <h2>Copia di sicurezza</h2><p>Scarica tutto lo storico in un file, senza la chiave TMDB.</p><div class="row"><button class="btn g" data-act="export">Esporta</button><button class="btn g" data-act="import">Importa</button></div>
+  <h2>Copia di sicurezza</h2><p>Scarica tutto lo storico in un file, senza la chiave TMDB. Con Importa puoi caricare anche un elenco di titoli già visti.</p><div class="row"><button class="btn g" data-act="export">Esporta</button><button class="btn g" data-act="import">Importa</button></div>
   <h2>Mettila tra le app</h2><p>In Chrome tocca i tre puntini in alto a destra, poi «Aggiungi a schermata Home» o «Installa app».</p>`}
   <p class="small mut" style="margin-top:30px">Questo prodotto usa le API di TMDB ma non è approvato né certificato da TMDB. Disponibilità in streaming fornita da JustWatch. Versione ${VERSION}.</p>`;
   drawServices();
@@ -355,6 +356,82 @@ async function drawServices(){
       const pr=x=>(x.display_priorities&&x.display_priorities.IT)??999;PL=provs([...a.results,...b.results].sort((x,y)=>pr(x)-pr(y))).slice(0,36)}
   }catch(e){return put(`<span class="mut">${esc(e.message)}</span>`)}
   put(PL.map(p=>`<button class="pv ${S.services.includes(p.i)?'m':''}" aria-pressed="${S.services.includes(p.i)}" data-act="svc" data-v="${p.i}">${logo(p)}${esc(p.n)}</button>`).join(''));
+}
+
+/* ---------- importa elenco ----------
+   file: {app:'achepunto-elenco', date, items:[{t titolo, y anno, k tv|movie, s done|par|p|todo|?, p quota vista, f [cartelle]}]} */
+let IMP=null;
+const flat=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const isDay=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
+function startImport(d){
+  const items=d.items.filter(i=>i&&typeof i.t==='string'&&(i.k==='tv'||i.k==='movie')).slice(0,3000).map(i=>({t:i.t,y:+i.y||0,k:i.k,s:['done','par','p','todo','?'].includes(i.s)?i.s:'todo',p:Math.min(1,Math.max(0,+i.p||0)),f:Array.isArray(i.f)?i.f.filter(x=>typeof x==='string'):[],hit:null,sure:false,skip:false,err:''}));
+  if(!items.length)return toast('L\'elenco è vuoto');
+  if(!S.key)return toast('Prima collega il catalogo TMDB');
+  IMP={items,date:isDay(d.date)&&d.date<today()?d.date:today(),lists:'',step:'find',n:0,bad:0};U.tab='imp';U.grp=null;render();findAll();
+}
+async function pool(l,n,fn){const q=[...l];await Promise.all(Array.from({length:n},async()=>{while(q.length)await fn(q.shift())}))}
+const lookup=async(k,q,y)=>(await api('/search/'+k,{query:q,include_adult:'false',...(y&&{[k==='tv'?'first_air_date_year':'year']:y})})).results.map(x=>({...norm(x,k),orig:x.original_title||x.original_name||''}));
+async function match(i){
+  i.err='';
+  try{
+    let l=i.y?await lookup(i.k,i.t,i.y):[];const eq=x=>flat(x.title)===flat(i.t)||flat(x.orig)===flat(i.t),yd=x=>i.y&&x.year?Math.abs(x.year-i.y):9;
+    if(!l.some(x=>yd(x)<=1))l=[...l,...await lookup(i.k,i.t)];
+    const best=l.map((x,n)=>({x,v:(eq(x)?3:0)+(yd(x)===0?3:yd(x)===1?2:0)-Math.min(n,20)/20})).sort((a,b)=>b.v-a.v)[0];
+    i.hit=best?best.x:null;i.sure=!!best&&best.v>2.9;
+  }catch(e){i.hit=null;i.err=e.message}
+}
+function progress(txt){const el=$('#impn');if(el&&IMP){el.textContent=txt;$('#impb').style.width=IMP.n/IMP.tot*100+'%'}}
+async function findAll(){
+  const I=IMP;I.tot=I.items.length;I.n=0;
+  await pool(I.items,5,async i=>{if(IMP!==I)return;await match(i);I.n++;progress(I.n+' di '+I.tot)});
+  if(IMP!==I)return;I.step='check';if(U.tab==='imp')render();
+}
+const DOES={done:'Vista tutta',par:'In pari',todo:'Da vedere'};
+const does=i=>i.k==='movie'?(i.s==='?'?'Solo nelle liste':i.s==='todo'?'Da vedere':'Visto'):i.s==='p'?'Vista circa al '+Math.round(i.p*100)+'%':DOES[i.s]||'Da vedere';
+const impRow=(i,n)=>`<div class="it ${i.skip?'off':''}">${i.hit?poster(i.hit,154):'<span class="po t" style="background:#273036">?</span>'}<span><h3>${esc(i.hit?i.hit.title:i.t)}</h3><span class="small mut">${i.hit?esc(i.hit.year)+' · ':''}${does(i)}${i.hit&&flat(i.hit.title)!==flat(i.t)?'<br>Cercato: '+esc(i.t):''}${i.err?'<br>'+esc(i.err):!i.hit?'<br>Non trovato':''}</span><br><button class="lk" data-act="impfix" data-v="${n}">${i.hit?'Non è questo':'Cerca a mano'}</button></span><button class="tick ${i.skip||!i.hit?'':'on'}" data-act="impskip" data-v="${n}" aria-pressed="${!i.skip}" aria-label="Importa ${esc(i.t)}" ${i.hit?'':'disabled'}>${CHECK}</button></div>`;
+VIEW.imp=v=>{
+  const I=IMP;if(!I){U.tab='me';return render()}
+  if(I.step!=='check'){v.innerHTML=`<h2>${I.step==='find'?'Cerco i titoli nel catalogo':'Aggiungo alla raccolta'}</h2><p class="mut" id="impn">${I.n} di ${I.tot}</p><div class="hb"><i id="impb" style="width:${I.n/I.tot*100}%;transition:width .2s"></i></div><p class="note">Lascia aperta questa pagina finché non ha finito.</p>`;return}
+  const all=I.items.map((x,n)=>[x,n]),chk=all.filter(([x])=>!x.sure),ok=all.filter(([x])=>x.sure),n=I.items.filter(x=>x.hit&&!x.skip).length,q=I.items.filter(x=>x.k==='movie'&&x.s==='?'&&x.hit&&!x.skip).length;
+  v.innerHTML=`<h2>Controlla l'elenco</h2><p>${pl(I.items.length,'titolo letto','titoli letti')}. Quello che hai già in raccolta non viene toccato: si aggiungono solo le parti mancanti.</p>
+  <label class="field">Le schermate sono di circa<input type="date" id="impdate" data-ch="impdate" max="${today()}" value="${I.date}"></label><p class="small mut" style="margin-top:6px">Gli episodi usciti dopo questa data resteranno da vedere.</p>
+  ${q?`<p class="field">${pl(q,'film compare','film compaiono')} solo nelle tue liste. Come li segno?</p><div class="row" style="margin-top:8px"><button class="chip ${I.lists==='done'?'on':''}" data-act="implist" data-v="done">Già visti</button><button class="chip ${I.lists==='todo'?'on':''}" data-act="implist" data-v="todo">Da vedere</button></div>`:''}
+  ${chk.length?`<h2>Da controllare (${chk.length})</h2>${chk.map(([x,k])=>impRow(x,k)).join('')}`:''}
+  <h2>Riconosciuti (${ok.length})</h2>${ok.map(([x,k])=>impRow(x,k)).join('')}
+  <div class="impgo"><button class="btn" data-act="impgo">Aggiungi ${pl(n,'titolo','titoli')}</button><button class="btn g" data-act="impno">Annulla</button></div>`;
+};
+/* episodi usciti fino a una certa data */
+async function keysUntil(d,date){
+  const m=d.meta,t={...m,eps:{}};if(d.lastAir&&d.lastAir<=date)return airedKeys(t);
+  const st=d.starts.filter(x=>x.n>0&&x.d&&x.d<=date).map(x=>x.n),last=st.length?Math.max(...st):0,out=[];
+  for(const x of m.seasons){if(x.n>last)continue;if(x.n<last)for(let e=1;e<=x.c;e++)out.push(x.n+'x'+e);else for(const e of await season(m.id,x.n))if(e.d&&e.d<=date)out.push(x.n+'x'+e.e)}
+  return out;
+}
+async function addOne(i,I){
+  const d=await details(i.k,i.hit.id),k=i.k+'_'+i.hit.id;let keys=[];
+  if(i.k==='tv'&&i.s!=='todo'&&i.s!=='?'){keys=await keysUntil(d,I.date);if(i.s==='p'&&keys.length>1)keys=keys.slice(0,Math.min(keys.length-1,Math.max(1,Math.round(i.p*keys.length))))}
+  const t=S.titles[k]||clean(newTitle(d.meta));
+  if(i.k==='tv')for(const e of keys)if(!(e in t.eps))t.eps[e]=0;
+  if(i.k==='movie'&&t.seen==null&&(i.s==='done'||i.s==='?'&&I.lists==='done'))t.seen=0;
+  t.fold=[...new Set([...(t.fold||[]),...i.f.map(n=>I.ids[n])])];save(t);
+}
+async function runImport(){
+  const I=IMP,l=I.items.filter(i=>i.hit&&!i.skip);I.step='add';I.n=0;I.tot=l.length;I.ids={};
+  const names=[...new Set(l.flatMap(i=>i.f))];names.forEach((n,x)=>{let f=S.folders.find(z=>z.name===n);if(!f){f={id:'c'+Date.now().toString(36)+x,name:n};S.folders=[...S.folders,f]}I.ids[n]=f.id});
+  if(names.length)saveSettings();render();
+  const user=S.user;
+  await pool(l,4,async i=>{if(S.user!==user)return;try{await addOne(i,I);i.ok=true}catch(e){i.sure=false;i.err='Non aggiunto: '+e.message}I.n++;progress(I.n+' di '+I.tot)});
+  const left=I.items.filter(i=>!i.ok&&!i.skip);
+  if(left.length){I.items=left;I.step='check';toast(pl(l.length-l.filter(i=>!i.ok).length,'titolo aggiunto','titoli aggiunti')+'. Restano questi.');U.tab='imp';return render()}
+  IMP=null;U.tab='lib';U.lv='all';U.lf='all';U.lt='tv';render();toast('Fatto: '+pl(l.length,'titolo aggiunto','titoli aggiunti'));
+}
+let fixT;
+function openFix(n){
+  const i=IMP.items[n];
+  $('#ask').innerHTML=`<div role="dialog" aria-modal="true"><h3>Qual è quello giusto?</h3><input id="fixq" type="search" autocomplete="off" aria-label="Titolo" value="${esc(i.t)}"><div id="fixr" class="fix"></div><button class="btn g" data-act="ask">Annulla</button></div>`;$('#ask').hidden=false;
+  const go=async()=>{const q=$('#fixq').value.trim(),el=$('#fixr');if(!q)return;el.innerHTML='<p class="mut">Cerco…</p>';
+    try{const l=(await lookup(i.k,q)).slice(0,12);if(!$('#fixq')||$('#fixq').value.trim()!==q)return;i.opt=l;el.innerHTML=l.map((x,m)=>`<button class="gr" data-act="imppick" data-k="${n}" data-v="${m}">${''}<span><h3>${esc(x.title)}</h3><span class="small mut">${esc(x.year)}${x.orig&&x.orig!==x.title?' · '+esc(x.orig):''}</span></span><span class="fan">${poster(x,154)}</span></button>`).join('')||'<p class="mut">Nessun risultato.</p>'}catch(e){el.innerHTML=`<p class="mut">${esc(e.message)}</p>`}};
+  $('#fixq').addEventListener('input',()=>{clearTimeout(fixT);fixT=setTimeout(go,400)});go();
 }
 
 /* ---------- scheda ---------- */
@@ -452,19 +529,25 @@ logout(){ask('Uscire dall\'account?',[['Esci',()=>Cloud.leave()]])},
 demo(){startDemo();render()},
 exitdemo(){S.demo=false;S.titles={};S.services=[];S.folders=[];U.grp=null;seasonCache.clear();PL=null;U.trend=null;U.q='';U.tab='now';if(!cloudOn)Object.assign(S,localState());render()},
 export(){const b=new Blob([JSON.stringify({app:'achepunto',v:1,date:today(),services:S.services,folders:S.folders,titles:S.titles},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='a-che-punto-ero-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)},
-import(){$('#file').click()}
+import(){$('#file').click()},
+impskip(n){const i=IMP.items[n];i.skip=!i.skip;render(true)},
+implist(v){IMP.lists=v;render(true)},
+impfix(n){openFix(+n)},
+imppick(m,b){const i=IMP.items[+b.dataset.k];i.hit=i.opt[+m];i.sure=true;i.skip=false;i.err='';$('#ask').hidden=true;render(true)},
+impno(){ask('Annullare l\'importazione? Non è stato aggiunto nulla di questi titoli.',[['Annulla l\'importazione',()=>{IMP=null;U.tab='me';render()}]])},
+impgo(){const q=IMP.items.some(x=>x.k==='movie'&&x.s==='?'&&x.hit&&!x.skip);if(q&&!IMP.lists){scrollTo(0,0);return toast('Prima scegli come segnare i film delle liste')}if(!IMP.items.some(x=>x.hit&&!x.skip))return toast('Non c\'è niente da aggiungere');runImport()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b.dataset.v,b)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.in==='q')onQ(t.value);else if(t.dataset.in==='lq'){U.lq=t.value;drawLib()}else if(t.id==='note'){clearTimeout(noteT);noteT=setTimeout(flushNote,700)}});
-document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
+document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fname'){e.preventDefault();return ACT.name()}if(e.key!=='Escape')return;if(!$('#ask').hidden)$('#ask').hidden=true;else if(!$('#sheet').hidden)closeSheet()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else refresh()});
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const d=JSON.parse(await f.text());if(d.app!=='achepunto'||!d.titles)throw 0;let n=0;
+  try{const d=JSON.parse(await f.text());if(d.app==='achepunto-elenco'&&Array.isArray(d.items))return S.demo?toast('Prima esci dalla prova'):startImport(d);if(d.app!=='achepunto'||!d.titles)throw 0;let n=0;
     for(const k in d.titles){const t=d.titles[k],o=S.titles[k];if(!valid(t)||k!==kOf(t))continue;if(!o||(t.u||0)>(o.u||0)){save(t);n++}}
     const nf=folderList(d.folders).filter(f=>!S.folders.some(x=>x.id===f.id));if(nf.length){S.folders=[...S.folders,...nf];saveSettings()}
     toast(n?pl(n,'titolo importato','titoli importati'):'Era già tutto aggiornato');render(true)}
-  catch(x){toast('Questo file non è una copia di questa app')}});
+  catch(x){toast('Questo file non è adatto a questa app')}});
 const folderList=a=>Array.isArray(a)?a.filter(f=>f&&typeof f.id==='string'&&typeof f.name==='string'):[];
 const valid=t=>!!t&&(t.type==='tv'&&!!t.eps&&typeof t.eps==='object'||t.type==='movie')&&Number.isInteger(t.id)&&typeof t.title==='string';
 
