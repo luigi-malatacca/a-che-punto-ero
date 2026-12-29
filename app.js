@@ -1,5 +1,5 @@
 {
-const VERSION='0.5.2';
+const VERSION='0.5.3';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -182,7 +182,9 @@ function poster(t,w=342){
   return`<span class="po t" style="background:${TINT[(+t.id||0)%TINT.length]}">${esc(t.title)}</span>`;
 }
 const logo=p=>p.l?`<img class="lg" src="${IMG}w92${esc(p.l)}" alt="">`:`<span class="lg t">${esc(p.n.replace(/[^A-Za-z0-9+ ]/g,'').slice(0,2))}</span>`;
-const mine=t=>(t.prov||[]).filter(p=>S.services.includes(p.i));
+/* S.services è anche l'ordine scelto */
+const rank=p=>S.services.indexOf(p.i),byRank=(a,b)=>rank(a)-rank(b);
+const mine=t=>(t.prov||[]).filter(p=>S.services.includes(p.i)).sort(byRank);
 const onWhat=t=>{const p=mine(t)[0]||(t.prov||[])[0];return p?p.n:''};
 function strip(t,n){
   const s=(t.seasons||[]).find(x=>x.n===n);if(!s||s.c>60)return'';
@@ -329,7 +331,7 @@ me(v){
   v.innerHTML=`<h2>Il tuo account</h2>${S.demo?'<p>Stai usando la prova con dati di esempio.</p>'+(PREVIEW?'':'<div class="row"><button class="btn" data-act="exitdemo">Esci dalla prova</button></div>')
     :S.user?`<p>${esc(S.user.name||S.user.email)}<br><span class="mut small">${esc(S.user.email)}</span></p><p class="note">${S.sync&&S.sync.pending?'Ci sono modifiche in attesa di essere salvate online: succederà appena torna la connessione.':S.sync&&S.sync.cache?'Sei offline: vedi l\'ultima copia salvata sul telefono.':'Tutto salvato online.'}</p><div class="row"><button class="btn g" data-act="logout">Esci</button></div>`
     :'<p class="note">Il salvataggio online non è ancora attivo: lo storico è solo su questo telefono. Quando verrà attivato, passerà da solo nell\'account.</p>'}
-  <h2>Le tue piattaforme</h2><p class="mut small">Quelle a cui sei abbonata saranno indicate per prime.</p><input type="search" data-in="pq" autocomplete="off" placeholder="Cerca una piattaforma" aria-label="Cerca una piattaforma" value="${esc(U.pq||'')}" style="margin:12px 0 4px"><div class="logos" id="sv"><span class="mut">Carico…</span></div>
+  <h2>Le tue piattaforme</h2><p class="mut small">Tocca quelle a cui sei abbonata. Con le frecce scegli in che ordine compaiono.</p><div id="so"></div><input type="search" data-in="pq" autocomplete="off" placeholder="Cerca una piattaforma" aria-label="Cerca una piattaforma" value="${esc(U.pq||'')}" style="margin:12px 0 4px"><div class="logos" id="sv"><span class="mut">Carico…</span></div>
   ${S.demo?'':`<h2>Catalogo</h2><label class="field" style="margin:0">Chiave TMDB<input id="key" type="password" value="${esc(S.key)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="row"><button class="btn g" data-act="savekey">Salva chiave</button></div>
   <h2>Copia di sicurezza</h2><p>Scarica tutto lo storico in un file, senza la chiave TMDB. Con Importa puoi caricare anche un elenco di titoli già visti.</p><div class="row"><button class="btn g" data-act="export">Esporta</button><button class="btn g" data-act="import">Importa</button></div>
   <h2>Mettila tra le app</h2><p>In Chrome tocca i tre puntini in alto a destra, poi «Aggiungi a schermata Home» o «Installa app».</p>`}
@@ -356,7 +358,7 @@ function groupView(v){
 let findErr=null;
 async function drawPlat(){
   if(!PL)try{await loadPlat()}catch(e){return}
-  const el=$('#fp');if(!el)return;const x=el.scrollLeft,my=PL.filter(p=>S.services.includes(p.i)),l=[...my,...mainPlat().filter(p=>!my.includes(p))];
+  const el=$('#fp');if(!el)return;const x=el.scrollLeft,my=PL.filter(p=>S.services.includes(p.i)).sort(byRank),l=[...my,...mainPlat().filter(p=>!my.includes(p))];
   const b=(v,h)=>`<button class="chip pc ${String(U.f.p)===String(v)?'on':''}" aria-pressed="${String(U.f.p)===String(v)}" data-act="plat" data-v="${v}">${h}</button>`;
   el.innerHTML=b('','Tutte')+(my.length>1?b('mine','Le mie'):'')+l.map(p=>b(p.i,logo(p)+esc(p.n))).join('');el.scrollLeft=x;
 }
@@ -400,6 +402,8 @@ let PL=null;
 async function drawServices(){
   const put=h=>{const el=$('#sv');if(el)el.innerHTML=h};
   if(!PL)try{await loadPlat()}catch(e){return put(`<span class="mut">${esc(e.message)}</span>`)}
+  const so=$('#so'),my=PL.filter(p=>S.services.includes(p.i)).sort(byRank);
+  if(so)so.innerHTML=my.map((p,n)=>`<div class="ord">${logo(p)}<b>${esc(p.n)}</b><button data-act="svcmove" data-v="${p.i}" data-d="-1" aria-label="Sposta su ${esc(p.n)}" ${n?'':'disabled'}><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button><button data-act="svcmove" data-v="${p.i}" data-d="1" aria-label="Sposta giù ${esc(p.n)}" ${n<my.length-1?'':'disabled'}><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></div>`).join('');
   const q=(U.pq||'').trim().toLowerCase(),l=q?PL.filter(p=>p.n.toLowerCase().includes(q)):mainPlat();
   put(l.map(p=>`<button class="pv ${S.services.includes(p.i)?'m':''}" aria-pressed="${S.services.includes(p.i)}" data-act="svc" data-v="${p.i}">${logo(p)}${esc(p.n)}</button>`).join('')||'<span class="mut">Nessuna piattaforma con questo nome in Italia.</span>');
 }
@@ -517,7 +521,7 @@ function drawDetail(){
     <div class="row">${i.next?'<button class="btn" data-act="allseen">Segna tutta come vista</button>':''}<button class="btn g" data-act="stop">${t.stop?'Riprendi la serie':'Smetto di guardarla'}</button></div>`}
   else act=t.seen==null?'<div class="row"><button class="btn" data-act="film">L\'ho visto</button></div>'
     :`<div class="row" style="align-items:end"><label class="field" style="margin:0;flex:1">Visto il<input type="date" data-ch="seen" max="${today()}" value="${t.seen?ymd(new Date(t.seen)):''}"></label><button class="btn g" data-act="unfilm">Non l'ho visto</button></div>`;
-  const pv=m.prov||[],my=pv.filter(x=>S.services.includes(x.i)),ot=pv.filter(x=>!my.includes(x));
+  const pv=m.prov||[],my=mine(m),ot=pv.filter(x=>!my.includes(x));
   const lg=l=>`<div class="logos">${l.map(x=>`<span class="pv ${S.services.includes(x.i)?'m':''}">${logo(x)}${esc(x.n)}</span>`).join('')}</div>`;
   const where=`<h2>Dove vederlo</h2>${my.length?'<p class="small mut">Nei tuoi abbonamenti</p>'+lg(my):''}${ot.length?`<p class="small mut" style="margin-top:12px">${my.length?'Anche su':'Incluso o gratis su'}</p>`+lg(ot):''}${c.d&&c.d.rent.length?'<p class="small mut" style="margin-top:12px">Noleggio o acquisto</p>'+lg(c.d.rent):''}${!pv.length&&c.d&&!c.d.rent.length?'<p class="mut">Al momento non risulta in streaming in Italia.</p>':''}${c.d&&c.d.link?`<p class="small" style="margin-top:10px"><a href="${esc(c.d.link)}" target="_blank" rel="noopener">Vedi le offerte</a></p>`:''}`;
   const vote=t?`<h2>Il tuo voto</h2><div class="stars">${[1,2,3,4,5].map(n=>`<button class="${t.rating>=n?'on':''}" data-act="rate" data-v="${n}" aria-label="${n} su 5" aria-pressed="${t.rating===n}">★</button>`).join('')}</div><label class="field">Note<textarea id="note" rows="3" placeholder="Cosa ne pensi, con chi l'hai visto…">${esc(t.note||'')}</textarea></label>`:'';
@@ -572,6 +576,8 @@ rm(){const t=cur(),k=CUR.k;ask('Eliminare «'+t.title+'» con episodi, voto e no
 lt(v){U.lt=v;U.lf='all';render()},lf(v){U.lf=v;render(true)},
 year(v){U.year=v==='all'?v:+v;render()},
 col(v){$('#colinfo').textContent=v},
+svcmove(v,b){const d=+b.dataset.d,known=S.services.filter(i=>PL.some(p=>p.i===i)),n=known.indexOf(+v),m=n+d;if(n<0||m<0||m>=known.length)return;
+  [known[n],known[m]]=[known[m],known[n]];S.services=[...known,...S.services.filter(i=>!known.includes(i))];saveSettings();drawServices().then(()=>{const same=$(`#so [data-v="${v}"][data-d="${d}"]:not([disabled])`)||$(`#so [data-v="${v}"]:not([disabled])`);same&&same.focus({preventScroll:true})})},
 svc(v){const i=+v,a=S.services;S.services=a.includes(i)?a.filter(x=>x!==i):[...a,i];saveSettings();if(U.f.p==='mine'){U.f.p='';U.f.items=null}drawServices()},
 plat(v){U.f.p=v==='mine'?v:v?+v:'';findErr=null;U.f.g='';drawPlat();if(U.q.trim())onQ(U.q);else if(U.f.p)browse();else drawFind()},
 fk(v){U.f.k=v;U.f.g='';browse()},fhide(){U.f.hide=!U.f.hide;browse()},fmore(b,el){el.textContent='Carico…';browse(!!U.f.items)},

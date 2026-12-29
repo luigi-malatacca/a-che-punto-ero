@@ -119,3 +119,5 @@ ol{padding-left:22px;margin:12px 0 0}li{margin-top:6px}
 .impgo{position:sticky;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))!important;display:flex;gap:10px;padding:12px 0;background:var(--bg)}.impgo .btn:first-child{flex:1}
 .fix{max-height:52vh;overflow-y:auto}
 .pc{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.pc:has(.lg){padding-left:9px}
+.ord{display:grid;grid-template-columns:26px 1fr 48px 48px;gap:10px;align-items:center;min-height:56px;border-bottom:1.5px solid var(--line)}.ord b{font-weight:600;overflow-wrap:anywhere}
+.ord button{width:48px;height:48px;display:grid;place-items:center;color:var(--acc)}.ord svg{width:26px;stroke-width:2.5}.ord button[disabled]{color:var(--line);cursor:default}
