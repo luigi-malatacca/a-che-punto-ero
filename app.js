@@ -1,5 +1,5 @@
 {
-const VERSION='0.5.1';
+const VERSION='0.5.2';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -329,7 +329,7 @@ me(v){
   v.innerHTML=`<h2>Il tuo account</h2>${S.demo?'<p>Stai usando la prova con dati di esempio.</p>'+(PREVIEW?'':'<div class="row"><button class="btn" data-act="exitdemo">Esci dalla prova</button></div>')
     :S.user?`<p>${esc(S.user.name||S.user.email)}<br><span class="mut small">${esc(S.user.email)}</span></p><p class="note">${S.sync&&S.sync.pending?'Ci sono modifiche in attesa di essere salvate online: succederà appena torna la connessione.':S.sync&&S.sync.cache?'Sei offline: vedi l\'ultima copia salvata sul telefono.':'Tutto salvato online.'}</p><div class="row"><button class="btn g" data-act="logout">Esci</button></div>`
     :'<p class="note">Il salvataggio online non è ancora attivo: lo storico è solo su questo telefono. Quando verrà attivato, passerà da solo nell\'account.</p>'}
-  <h2>Le tue piattaforme</h2><p class="mut small">Quelle a cui sei abbonata saranno indicate per prime.</p><div class="logos" id="sv"><span class="mut">Carico…</span></div>
+  <h2>Le tue piattaforme</h2><p class="mut small">Quelle a cui sei abbonata saranno indicate per prime.</p><input type="search" data-in="pq" autocomplete="off" placeholder="Cerca una piattaforma" aria-label="Cerca una piattaforma" value="${esc(U.pq||'')}" style="margin:12px 0 4px"><div class="logos" id="sv"><span class="mut">Carico…</span></div>
   ${S.demo?'':`<h2>Catalogo</h2><label class="field" style="margin:0">Chiave TMDB<input id="key" type="password" value="${esc(S.key)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="row"><button class="btn g" data-act="savekey">Salva chiave</button></div>
   <h2>Copia di sicurezza</h2><p>Scarica tutto lo storico in un file, senza la chiave TMDB. Con Importa puoi caricare anche un elenco di titoli già visti.</p><div class="row"><button class="btn g" data-act="export">Esporta</button><button class="btn g" data-act="import">Importa</button></div>
   <h2>Mettila tra le app</h2><p>In Chrome tocca i tre puntini in alto a destra, poi «Aggiungi a schermata Home» o «Installa app».</p>`}
@@ -356,7 +356,7 @@ function groupView(v){
 let findErr=null;
 async function drawPlat(){
   if(!PL)try{await loadPlat()}catch(e){return}
-  const el=$('#fp');if(!el)return;const x=el.scrollLeft,my=PL.filter(p=>S.services.includes(p.i)),l=[...my,...PL.filter(p=>!my.includes(p))];
+  const el=$('#fp');if(!el)return;const x=el.scrollLeft,my=PL.filter(p=>S.services.includes(p.i)),l=[...my,...mainPlat().filter(p=>!my.includes(p))];
   const b=(v,h)=>`<button class="chip pc ${String(U.f.p)===String(v)?'on':''}" aria-pressed="${String(U.f.p)===String(v)}" data-act="plat" data-v="${v}">${h}</button>`;
   el.innerHTML=b('','Tutte')+(my.length>1?b('mine','Le mie'):'')+l.map(p=>b(p.i,logo(p)+esc(p.n))).join('');el.scrollLeft=x;
 }
@@ -400,11 +400,14 @@ let PL=null;
 async function drawServices(){
   const put=h=>{const el=$('#sv');if(el)el.innerHTML=h};
   if(!PL)try{await loadPlat()}catch(e){return put(`<span class="mut">${esc(e.message)}</span>`)}
-  put(PL.map(p=>`<button class="pv ${S.services.includes(p.i)?'m':''}" aria-pressed="${S.services.includes(p.i)}" data-act="svc" data-v="${p.i}">${logo(p)}${esc(p.n)}</button>`).join(''));
+  const q=(U.pq||'').trim().toLowerCase(),l=q?PL.filter(p=>p.n.toLowerCase().includes(q)):mainPlat();
+  put(l.map(p=>`<button class="pv ${S.services.includes(p.i)?'m':''}" aria-pressed="${S.services.includes(p.i)}" data-act="svc" data-v="${p.i}">${logo(p)}${esc(p.n)}</button>`).join('')||'<span class="mut">Nessuna piattaforma con questo nome in Italia.</span>');
 }
+/* le principali, piu' quelle scelte e alcune che nell'ordine di TMDB finiscono in fondo */
+const mainPlat=()=>PL.filter((p,i)=>i<36||S.services.includes(p.i)||/^(crunchyroll|now( tv)?|mubi|raiplay|rai play|mediaset infinity|discovery ?\+|timvision|sky go|hbo max|animation digital network|plex|pluto tv|rakuten tv|infinity.*)$/i.test(p.n));
 async function loadPlat(){
     if(S.demo)PL=DP;else{const[a,b]=await Promise.all(['tv','movie'].map(t=>api('/watch/providers/'+t,{watch_region:'IT'})));
-      const pr=x=>(x.display_priorities&&x.display_priorities.IT)??999;PL=provs([...a.results,...b.results].sort((x,y)=>pr(x)-pr(y))).slice(0,36)}
+      const pr=x=>(x.display_priorities&&x.display_priorities.IT)??999;PL=provs([...a.results,...b.results].sort((x,y)=>pr(x)-pr(y)))}
 }
 
 /* ---------- importa elenco ----------
@@ -537,7 +540,7 @@ function mark(t,keys,w){for(const k of keys)if(!(k in t.eps))t.eps[k]=w;t.stop=f
 const whenAsk=(title,fn)=>ask(title,[['Adesso',()=>fn(Date.now())],['In passato',()=>fn(0)]]);
 function after(){if(CUR)drawDetail();else render(true)}
 const ACT={
-tab(v){U.tab=v;U.grp=null;U.pick=false;findErr=null;render()},
+tab(v){U.tab=v;U.pq='';U.grp=null;U.pick=false;findErr=null;render()},
 lv(v){U.lv=v;U.lq='';render()},kind(v){U.kind=v;U.lq='';render(true)},
 grp(v,b){enter(b.dataset.k,v)},ungrp:leaveGroup,
 goto(v,b){const k=b.dataset.k;hideSheet();U.lq='';enter(k,v,!!(history.state&&history.state.sheet))},
@@ -589,7 +592,7 @@ impno(){ask('Annullare l\'importazione? Non è stato aggiunto nulla di questi ti
 impgo(){const q=IMP.items.some(x=>x.k==='movie'&&x.s==='?'&&x.hit&&!x.skip);if(q&&!IMP.lists){scrollTo(0,0);return toast('Prima scegli come segnare i film delle liste')}if(!IMP.items.some(x=>x.hit&&!x.skip))return toast('Non c\'è niente da aggiungere');runImport()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b.dataset.v,b)}});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset.in==='q')onQ(t.value);else if(t.dataset.in==='lq'){U.lq=t.value;drawLib()}else if(t.id==='note'){clearTimeout(noteT);noteT=setTimeout(flushNote,700)}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.in==='q')onQ(t.value);else if(t.dataset.in==='pq'){U.pq=t.value;drawServices()}else if(t.dataset.in==='lq'){U.lq=t.value;drawLib()}else if(t.id==='note'){clearTimeout(noteT);noteT=setTimeout(flushNote,700)}});
 document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='fs'||c==='fg'){U.f[c[1]]=t.value;t.blur();browse()}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fname'){e.preventDefault();return ACT.name()}if(e.key!=='Escape')return;if(!$('#ask').hidden)$('#ask').hidden=true;else if(!$('#sheet').hidden)closeSheet()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else refresh()});
