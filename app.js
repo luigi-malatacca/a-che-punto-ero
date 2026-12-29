@@ -1,5 +1,5 @@
 {
-const VERSION='0.4';
+const VERSION='0.4.1';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -364,7 +364,7 @@ let IMP=null;
 const flat=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const isDay=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
 function startImport(d){
-  const items=d.items.filter(i=>i&&typeof i.t==='string'&&(i.k==='tv'||i.k==='movie')).slice(0,3000).map(i=>({t:i.t,y:+i.y||0,k:i.k,s:['done','par','p','todo','?'].includes(i.s)?i.s:'todo',p:Math.min(1,Math.max(0,+i.p||0)),f:Array.isArray(i.f)?i.f.filter(x=>typeof x==='string'):[],hit:null,sure:false,skip:false,err:''}));
+  const items=d.items.filter(i=>i&&typeof i.t==='string'&&(i.k==='tv'||i.k==='movie')).slice(0,3000).map(i=>({t:i.t,y:+i.y||0,k:i.k,s:['done','par','p','todo','?'].includes(i.s)?i.s:'todo',p:Math.min(1,Math.max(0,+i.p||0)),f:Array.isArray(i.f)?i.f.filter(x=>typeof x==='string'):[],chk:!!i.c,hit:null,sure:false,skip:false,err:''}));
   if(!items.length)return toast('L\'elenco è vuoto');
   if(!S.key)return toast('Prima collega il catalogo TMDB');
   IMP={items,date:isDay(d.date)&&d.date<today()?d.date:today(),lists:'',step:'find',n:0,bad:0};U.tab='imp';U.grp=null;render();findAll();
@@ -377,7 +377,7 @@ async function match(i){
     let l=i.y?await lookup(i.k,i.t,i.y):[];const eq=x=>flat(x.title)===flat(i.t)||flat(x.orig)===flat(i.t),yd=x=>i.y&&x.year?Math.abs(x.year-i.y):9;
     if(!l.some(x=>yd(x)<=1))l=[...l,...await lookup(i.k,i.t)];
     const best=l.map((x,n)=>({x,v:(eq(x)?3:0)+(yd(x)===0?3:yd(x)===1?2:0)-Math.min(n,20)/20})).sort((a,b)=>b.v-a.v)[0];
-    i.hit=best?best.x:null;i.sure=!!best&&best.v>2.9;
+    i.hit=best?best.x:null;i.sure=!!best&&best.v>2.9&&!i.chk;
   }catch(e){i.hit=null;i.err=e.message}
 }
 function progress(txt){const el=$('#impn');if(el&&IMP){el.textContent=txt;$('#impb').style.width=IMP.n/IMP.tot*100+'%'}}
