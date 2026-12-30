@@ -1,5 +1,5 @@
 {
-const VERSION='0.6.2';
+const VERSION='0.7';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -26,13 +26,13 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
    film:  seen null | 0 | quando
    tutti: dir registi o ideatori, cast attori, nat codici nazione, fold id delle cartelle
    folders: [{id,name}] nelle impostazioni */
-const S={titles:{},key:'',services:[],folders:[],user:null,demo:false,sync:null};
-const U={tab:'now',q:'',res:null,trend:null,lt:'tv',lf:'all',ls:'recent',lq:'',year:null,lv:'all',kind:'dir',grp:null,pick:false,tidy:false,gt:'',gf:'',gs:store.get('achepunto:gs')||'recent',f:{p:'',k:'tv',s:'popularity.desc',g:'',hide:true,page:0,pages:1,items:null,err:null}};
+const S={titles:{},key:'',services:[],folders:[],nope:[],push:null,user:null,demo:false,sync:null};
+const U={tab:'now',q:'',res:null,trend:null,lt:'tv',lf:'all',ls:'recent',lq:'',year:null,lv:'all',kind:'dir',grp:null,pick:false,tidy:false,gt:'',gf:'',gs:store.get('achepunto:gs')||'recent',tn:{time:0,k:'',mine:true,src:'list',shown:[],pick:null},f:{p:'',k:'tv',s:'popularity.desc',g:'',hide:true,page:0,pages:1,items:null,err:null}};
 const cloudOn=!!window.FIREBASE_CONFIG&&!!window.Cloud&&!PREVIEW;
 let ready=!cloudOn;
 
 function readLocal(){try{return JSON.parse(store.get(LS)||'{}')||{}}catch(e){return{}}}
-function writeLocal(){if(!S.demo&&!S.user)store.set(LS,JSON.stringify({titles:S.titles,key:S.key,services:S.services,folders:S.folders}))}
+function writeLocal(){if(!S.demo&&!S.user)store.set(LS,JSON.stringify({titles:S.titles,key:S.key,services:S.services,folders:S.folders,nope:S.nope}))}
 const syncErr=e=>{console.warn(e);toast(e&&e.code==='permission-denied'?'Salvataggio online rifiutato: controlla le regole Firebase':'Salvataggio online non riuscito')};
 const kOf=t=>t.type+'_'+t.id;
 function save(t,fields){
@@ -41,7 +41,7 @@ function save(t,fields){
   if(S.user)Cloud.save(kOf(t),t,fields?[...fields,'u']:null).catch(syncErr);else writeLocal();
 }
 function remove(k){delete S.titles[k];if(S.demo)return;if(S.user)Cloud.remove(k).catch(syncErr);else writeLocal()}
-function saveSettings(){if(S.demo)return;if(S.user)Cloud.saveSettings({key:S.key,services:S.services,folders:S.folders}).catch(syncErr);else writeLocal()}
+function saveSettings(){if(S.demo)return;if(S.user)Cloud.saveSettings({key:S.key,services:S.services,folders:S.folders,nope:S.nope}).catch(syncErr);else writeLocal()}
 
 /* ---------- logica delle serie ---------- */
 function airedIn(t,s){
@@ -240,11 +240,13 @@ function askName(title,val,fn){
 function newFolder(done){askName('Nuova cartella','',n=>{const f={id:'c'+Date.now().toString(36),name:n};S.folders=[...S.folders,f];saveSettings();done(f)})}
 
 /* ---------- viste ---------- */
+/* pagine interne: scheda a cui appartengono */
+const SUB={tonight:'now',tips:'find'};
 function render(keep){
   const v=$('#view'),y=scrollY;
   const gate=!ready?'load':cloudOn&&!S.user&&!S.demo?'login':!S.key&&!S.demo&&!Object.keys(S.titles).length?'key':'';
   $('#tabs').hidden=$('#gear').hidden=!!gate||U.tab==='imp';
-  document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.v===U.tab;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
+  document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.v===(SUB[U.tab]||U.tab);b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   if(gate==='load')v.innerHTML='<p class="load">Carico…</p>';
   else if(gate==='login')v.innerHTML=`<div class="hero none"><h1>Riprendi da dove eri rimasta</h1><p style="margin:12px 0 0">Segna ogni episodio e ogni film. Al resto pensa l'app: qual è il prossimo, quando esce, dove vederlo.</p><button class="btn" data-act="login">Entra con Google</button></div><p class="small mut" style="margin-top:18px">L'accesso serve a non perdere lo storico se cambi telefono.</p><div class="row"><button class="btn g" data-act="demo">Prova con dati di esempio</button></div>`;
   else if(gate==='key')v.innerHTML=keyView();
@@ -274,7 +276,7 @@ now(v){
   if(h){const{t,i}=h,k=kOf(t),p=onWhat(t);
     top=`<section class="hero"><div class="top"><button data-act="open" data-v="${k}" aria-label="Apri ${esc(t.title)}">${t.back?`<img class="po" src="${IMG}w780${esc(t.back)}" alt="">`:poster(t,780)}</button><div><h1>${esc(t.title)}</h1><p class="n">${code(i.next)}</p><p class="small">${i.left===1?'Ne manca 1 per essere in pari':'Ne mancano '+i.left+' per essere in pari'}${p?'. Su '+esc(p):''}</p></div></div>${strip(t,i.next.s)}<button class="btn" data-act="tick" data-v="${k}:${i.next.s}x${i.next.e}">Visto!</button></section>`}
   else top=`<section class="hero none"><h1>${all.length?'Sei in pari con tutto':'Cosa stai guardando?'}</h1><p style="margin-top:10px">${all.length?'Nessun episodio in sospeso. Inizia qualcosa di nuovo?':'Aggiungi la prima serie e segna a che episodio sei.'}</p><button class="btn" data-act="tab" data-v="find">Cerca un titolo</button></section>`;
-  v.innerHTML=top+demoNote()
+  v.innerHTML=top+(all.length?'<button class="btn g tonight" data-act="sub" data-v="tonight"><svg viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg>Cosa guardo stasera?</button>':'')+demoNote()
     +(hot.length?'<h2>Continua</h2>'+hot.map(x=>line(x.t)).join(''):'')
     +(cold.length?'<h2>Ferme da più di due mesi</h2>'+cold.map(x=>line(x.t)).join(''):'')
     +(todo.length?`<h2>Serie da iniziare</h2><div class="scroll lane">${todo.map(card).join('')}</div>`:'')
@@ -343,6 +345,7 @@ me(v){
     :S.user?`<p>${esc(S.user.name||S.user.email)}<br><span class="mut small">${esc(S.user.email)}</span></p><p class="note">${S.sync&&S.sync.pending?'Ci sono modifiche in attesa di essere salvate online: succederà appena torna la connessione.':S.sync&&S.sync.cache?'Sei offline: vedi l\'ultima copia salvata sul telefono.':'Tutto salvato online.'}</p><div class="row"><button class="btn g" data-act="logout">Esci</button></div>`
     :'<p class="note">Il salvataggio online non è ancora attivo: lo storico è solo su questo telefono. Quando verrà attivato, passerà da solo nell\'account.</p>'}
   <h2>Le tue piattaforme</h2><p class="mut small">Tocca quelle a cui sei abbonata. Con le frecce scegli in che ordine compaiono.</p><div id="so"></div><input type="search" data-in="pq" autocomplete="off" placeholder="Cerca una piattaforma" aria-label="Cerca una piattaforma" value="${esc(U.pq||'')}" style="margin:12px 0 4px"><div class="logos" id="sv"><span class="mut">Carico…</span></div>
+  ${pushBox()}
   ${S.demo?'':`<h2>Catalogo</h2><label class="field" style="margin:0">Chiave TMDB<input id="key" type="password" value="${esc(S.key)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="row"><button class="btn g" data-act="savekey">Salva chiave</button></div>
   <h2>Copia di sicurezza</h2><p>Scarica tutto lo storico in un file, senza la chiave TMDB. Con Importa puoi caricare anche un elenco di titoli già visti.</p><div class="row"><button class="btn g" data-act="export">Esporta</button><button class="btn g" data-act="import">Importa</button></div>
   <h2>Mettila tra le app</h2><p>In Chrome tocca i tre puntini in alto a destra, poi «Aggiungi a schermata Home» o «Installa app».</p>`}
@@ -399,8 +402,139 @@ async function drawFind(){
   if(findErr){el.innerHTML=errBox(findErr,'refind');return}
   if(U.q.trim()){el.innerHTML=!U.res?'<p class="load">Cerco…</p>':U.res.length?`${U.f.p?`<p class="small mut" style="margin-top:14px">Solo titoli su ${esc(platName(U.f.p))}.</p>`:''}<div class="grid">${U.res.map(card).join('')}</div>`:`<div class="empty">${U.f.p&&U.cut?`Trovato, ma non su ${esc(platName(U.f.p))}.<br><button class="btn g" style="margin-top:14px" data-act="plat" data-v="">Cerca su tutte</button>`:'Nessun titolo trovato. Prova con il titolo originale.'}</div>`;return}
   if(!U.trend){el.innerHTML='<p class="load">Carico…</p>';try{U.trend=await trending()}catch(e){findErr=e}return drawFind()}
-  el.innerHTML=`<h2>Di cui si parla questa settimana</h2><div class="grid">${U.trend.map(card).join('')}</div>`;
+  el.innerHTML=`<div id="foryou">${forYou()}</div><h2>Di cui si parla questa settimana</h2><div class="grid">${U.trend.map(card).join('')}</div>`;
 }
+/* ---------- consigli ---------- */
+let REC=null,recErr=null,recBusy=false,recSig='';
+const best=/preferit|best|miglior/i;
+/* da dove partire: i voti alti; valgono anche le cartelle tipo «Preferiti» */
+function seeds(){
+  const fav=S.folders.filter(f=>best.test(f.name)).map(f=>f.id);
+  return Object.values(S.titles).map(t=>({t,w:t.rating?[0,-2,-1,0,1.500,3][t.rating]:(t.fold||[]).some(x=>fav.includes(x))&&state(t)!=='todo'?1.500:0})).filter(x=>x.w>0).sort((a,b)=>b.w-a.w||b.t.u-a.t.u).slice(0,24);
+}
+/* quanto le piace ogni genere, dai voti: da -1 a 1 */
+function tastes(){const m={};for(const t of Object.values(S.titles))if(t.rating)for(const g of t.genres||[]){m[g]=m[g]||[0,0];m[g][0]+=t.rating-3;m[g][1]++}const o={};for(const g in m)if(m[g][1]>2)o[g]=m[g][0]/m[g][1]/2;return o}
+async function loadRec(){
+  const sd=seeds(),sig=sd.map(x=>kOf(x.t)+x.w).join();
+  if(REC&&sig===recSig||recBusy)return REC;
+  if(S.demo||!sd.length){recSig=sig;return REC=[]}
+  recBusy=true;recErr=null;
+  try{
+    const names={};for(const k of['tv','movie'])if(sd.some(x=>x.t.type===k))for(const g of await genreList(k).catch(()=>[]))names[k+g.id]=g.name;
+    const m=new Map(),ta=tastes();let bad=0,last;
+    await pool(sd,5,async({t,w})=>{let l;try{l=(await api('/'+t.type+'/'+t.id+'/recommendations')).results||[]}catch(e){bad++;last=e;return}
+      l.forEach((x,n)=>{if(x.media_type&&x.media_type!==t.type||(x.vote_count||0)<40||(x.vote_average||0)<6)return;
+        const k=t.type+'_'+x.id,v=w*(1/(n+4)),o=m.get(k)||{...norm(x,t.type),g:(x.genre_ids||[]).map(i=>names[t.type+i]).filter(Boolean),avg:x.vote_average,v:0,why:[]};o.v+=v;o.why.push([v,t.title]);m.set(k,o)})});
+    if(bad===sd.length)throw last;
+    for(const o of m.values()){const a=o.g.map(g=>ta[g]).filter(x=>x!=null);o.v*=1+(a.length?a.reduce((x,y)=>x+y,0)/a.length*.6:0)+(o.avg-7)*.1;o.why=o.why.sort((a,b)=>b[0]-a[0]).slice(0,2).map(x=>x[1])}
+    REC=[...m.values()].sort((a,b)=>b.v-a.v).slice(0,120);recSig=sig;
+  }catch(e){recErr=e}
+  recBusy=false;return REC;
+}
+const fresh=()=>(REC||[]).filter(x=>{const k=x.type+'_'+x.id;return!S.titles[k]&&!S.nope.includes(k)});
+const why=x=>'Perché ti è piaciuto '+x.why.join(' e ');
+const tipCard=x=>`<div class="tip">${card(x)}<button class="no" data-act="nope" data-v="${x.type}_${x.id}" aria-label="Non mi interessa ${esc(x.title)}">×</button><p class="small mut">${esc(why(x))}</p></div>`;
+const needVotes=()=>'<p class="note">Dai 4 o 5 stelle ai titoli che hai amato: più voti metti, più i consigli ti somigliano.</p>';
+function forYou(){
+  if(S.demo||!Object.keys(S.titles).length)return'';
+  const h='<h2>Consigliati per te</h2>';
+  if(!seeds().length)return h+needVotes();
+  if(recErr)return'';
+  const sig=seeds().map(x=>kOf(x.t)+x.w).join();
+  if(!REC||sig!==recSig){const old=fresh();loadRec().then(()=>{const el=$('#foryou');if(el&&U.tab==='find')el.innerHTML=forYou()});if(!old.length)return h+'<p class="load">Cerco titoli adatti a te…</p>'}
+  const l=fresh().slice(0,12);if(!l.length)return'';
+  return`<div class="hh">${h}<button class="lk" data-act="sub" data-v="tips">Vedi tutti</button></div><div class="scroll lane">${l.map(tipCard).join('')}</div>`;
+}
+VIEW.tips=v=>{
+  v.innerHTML=`<button class="backb" data-act="unsub">‹ Cerca</button><h1 class="gt">Consigliati per te</h1><div class="row">${[['','Tutti'],['tv','Serie'],['movie','Film']].map(([k,n])=>`<button class="chip ${(U.tipk||'')===k?'on':''}" data-act="tipk" data-v="${k}">${n}</button>`).join('')}${S.services.length?`<button class="chip" id="tm" data-act="tipmine">Le mie piattaforme</button>`:''}</div><div id="tl"><p class="load">Cerco titoli adatti a te…</p></div>`;drawTips();
+};
+let tipN=0;
+async function drawTips(){
+  const n=++tipN,b=$('#tm');if(b){b.classList.toggle('on',!!U.tipmine);b.setAttribute('aria-pressed',!!U.tipmine)}
+  while(recBusy)await new Promise(f=>setTimeout(f,150));await loadRec();
+  let l=fresh().filter(x=>!U.tipk||x.type===U.tipk);
+  if(U.tipmine&&l.length){const ok=new Set();await pool(l,6,async x=>{if((await streamsOn(x).catch(()=>[])).some(i=>S.services.includes(i)))ok.add(x)});l=l.filter(x=>ok.has(x))}
+  const el=$('#tl');if(!el||n!==tipN)return;
+  el.innerHTML=recErr?errBox(recErr,'retips'):!seeds().length?needVotes():l.length?`<div class="grid">${l.slice(0,60).map(tipCard).join('')}</div><p class="small mut" style="margin-top:22px">Partono dai tuoi voti più alti e dai generi che apprezzi. Con × un titolo non torna più.</p>`:'<div class="empty">Nessun consiglio con questi filtri.</div>';
+}
+
+/* ---------- cosa guardo stasera ---------- */
+const dur=m=>m<60?m+' min':Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':'');
+let tnN=0;
+function listPool(){
+  const old=Date.now()-60*864e5,o=[];
+  for(const t of Object.values(S.titles)){
+    if(t.type==='movie'){if(t.seen==null&&(!t.rel||t.rel<=today()))o.push({t,m:mins(t),w:1.500,why:'È tra i film da vedere'});continue}
+    const st=state(t);if(st!=='doing'&&st!=='todo')continue;const i=info(t);if(!i.next)continue;
+    o.push({t,m:mins(t),next:i.next,w:st==='todo'?1.500:i.last>old?3:2,why:st==='todo'?'È tra le serie da iniziare':i.last>old?'La stai guardando':i.left===1?'Ti manca un solo episodio':'L\'avevi lasciata in sospeso'});
+  }
+  return o;
+}
+const fits=(x,n)=>(!n.k||x.t.type===n.k)&&(!n.time||x.m<=n.time+(x.t.type==='movie'?10:5));
+const draw1=l=>{let z=Math.random()*l.reduce((a,x)=>a+x.w,0);for(const x of l)if((z-=x.w)<=0)return x;return l[l.length-1]};
+async function rollTonight(){
+  const n=U.tn,me=++tnN;n.err=null;n.busy=true;if(U.tab==='tonight')render(true);
+  let p=null;
+  try{
+    if(n.src==='new'){
+      while(recBusy)await new Promise(f=>setTimeout(f,150));await loadRec();if(recErr)throw recErr;
+      for(let pass=0;pass<2&&!p;pass++){
+        const l=fresh().filter(x=>(!n.k||x.type===n.k)&&!n.shown.includes(x.type+'_'+x.id)).slice(0,40);
+        for(let j=0;j<14&&l.length&&!p;j++){
+          const x=l.splice(Math.floor(Math.random()*Math.min(l.length,12)),1)[0];if(me!==tnN)return;
+          if(n.mine&&S.services.length&&!(await streamsOn(x)).some(i=>S.services.includes(i)))continue;
+          const d=await details(x.type,x.id),t={...d.meta,eps:{}},c={t,m:mins(t),next:x.type==='tv'?{s:1,e:1}:null,why:why(x)};if(fits(c,n))p=c;
+        }
+        if(!p){if(!n.shown.length)break;n.shown=[]}
+      }
+    }else{
+      let l=listPool().filter(x=>fits(x,n)&&(!n.mine||!S.services.length||mine(x.t).length)),f=l.filter(x=>!n.shown.includes(kOf(x.t)));
+      if(!f.length&&l.length){n.shown=[];f=l.length>1&&n.pick?l.filter(x=>kOf(x.t)!==kOf(n.pick.t)):l}
+      p=f.length?draw1(f):null;
+    }
+  }catch(e){n.err=e}
+  if(me!==tnN)return;n.pick=p;if(p)n.shown.push(kOf(p.t));n.busy=false;if(U.tab==='tonight')render(true);
+}
+VIEW.tonight=v=>{
+  const n=U.tn,c=(k,x,t)=>`<button class="chip ${n[k]===x?'on':''}" aria-pressed="${n[k]===x}" data-act="tn" data-k="${k}" data-v="${x}">${t}</button>`;
+  if(!n.pick&&!n.busy&&!n.err&&!n.shown.length&&!n.none){n.none=true;rollTonight();return}
+  const p=n.pick,k=p&&kOf(p.t),pr=p?mine(p.t).concat((p.t.prov||[]).filter(x=>!S.services.includes(x.i))).slice(0,2):[];
+  v.innerHTML=`<button class="backb" data-act="unsub">‹ Ora</button><h1 class="gt">Cosa guardo stasera?</h1>
+  <div class="scroll" style="margin-top:14px">${c('time',30,'Mezz\'ora')}${c('time',60,'Un\'ora')}${c('time',120,'Due ore')}${c('time',0,'Tutto il tempo')}</div>
+  <div class="scroll" style="margin-top:8px">${c('k','','Serie e film')}${c('k','tv','Serie')}${c('k','movie','Film')}${S.services.length?`<button class="chip ${n.mine?'on':''}" aria-pressed="${n.mine}" data-act="tn" data-k="mine">Le mie piattaforme</button>`:''}</div>
+  <div class="scroll" style="margin-top:8px">${c('src','list','Dalla mia lista')}${c('src','new','Qualcosa di nuovo')}</div>
+  <div id="pick">${n.busy?'<p class="load">Scelgo…</p>':n.err?errBox(n.err,'again'):p?`<button class="pk" data-act="open" data-v="${k}">${p.t.back?`<img class="po" src="${IMG}w780${esc(p.t.back)}" alt="">`:poster(p.t,780)}<span><h2>${esc(p.t.title)}</h2><b>${p.next?code(p.next)+' · ':''}${dur(p.m)}</b><span class="mut">${esc(p.why)}</span>${pr.length?`<span class="pvs">${pr.map(x=>`<span class="pv">${logo(x)}${esc(x.n)}</span>`).join('')}</span>`:''}</span></button><div class="row"><button class="btn" style="flex:1" data-act="open" data-v="${k}">Guardo questo</button><button class="btn g" style="flex:1" data-act="again">Un altro</button></div>`
+    :`<div class="empty">${n.src==='new'&&!seeds().length?'Per proporti qualcosa di nuovo mi servono i tuoi voti: dai 4 o 5 stelle ai titoli che hai amato.':'Niente che vada bene con queste scelte. Prova ad allungare il tempo o a cambiare filtro.'}</div>`}</div>`;
+};
+
+/* ---------- avvisi ---------- */
+const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const devId=()=>{let i=store.get('achepunto:dev');if(!i){i='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);store.set('achepunto:dev',i)}return i};
+const b64=x=>Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((x.length+3)%4)),c=>c.charCodeAt(0));
+const pushIs=()=>canPush&&Notification.permission==='granted'&&store.get('achepunto:push')==='1';
+async function subscribe(){
+  const g=await navigator.serviceWorker.ready,key=b64(S.push.vapid);let s=await g.pushManager.getSubscription();
+  if(s){const o=s.options.applicationServerKey,a=o&&new Uint8Array(o);if(!a||a.length!==key.length||a.some((x,i)=>x!==key[i])){await s.unsubscribe();s=null}}
+  if(!s)s=await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  const j=JSON.stringify(s.toJSON());await Promise.race([Cloud.saveDevice(devId(),{sub:j,t:Date.now()}),new Promise((_,f)=>setTimeout(()=>f(new Error('Connessione lenta: riprova tra poco')),12000))]);store.set('achepunto:push','1');
+}
+async function pushOn(){
+  if(await Notification.requestPermission()!=='granted')throw new Error('Il telefono ha bloccato gli avvisi: consentili dalle impostazioni del sito');
+  await subscribe();toast('Avvisi attivi');
+}
+async function pushOff(){
+  if(!canPush||store.get('achepunto:push')!=='1')return;store.set('achepunto:push','0');
+  Cloud.saveDevice(devId(),null).catch(()=>{});const g=await navigator.serviceWorker.getRegistration(),s=g&&await g.pushManager.getSubscription();if(s)await s.unsubscribe();
+}
+const pushBox=()=>!S.user?'':`<h2>Avvisi</h2><p>Un messaggio la mattina, quando esce un episodio delle serie con cui sei in pari o quasi, o un film che aspetti.</p>${!canPush?'<p class="note">Questo browser non permette gli avvisi. Apri l\'app con Chrome o dalla schermata Home.</p>'
+  :pushIs()?'<p class="note">Attivi su questo telefono.</p><div class="row"><button class="btn g" data-act="pushtest">Fai una prova</button><button class="btn g" data-act="pushoff">Disattiva</button></div>'
+  :Notification.permission==='denied'?'<p class="note">Il telefono li ha bloccati. In Chrome: tre puntini, Impostazioni, Impostazioni sito, Notifiche, e consenti questo sito.</p>'
+  :S.push&&S.push.vapid?'<div class="row"><button class="btn" data-act="pushon">Attiva gli avvisi</button></div>'
+  :'<p class="note">Manca ancora l\'ultimo passaggio di configurazione: appena è fatto, qui compare il pulsante per attivarli.</p>'}`;
+/* aperta da un avviso */
+let GO=null;try{GO=new URLSearchParams(location.search).get('apri');if(GO)history.replaceState(null,'',location.pathname)}catch(e){}
+function follow(){if(!GO||!ready)return;const k=GO;GO=null;if(k==='cal')ACT.tab('cal');else if(/^(tv|movie)_\d+$/.test(k)&&S.titles[k]&&!(CUR&&CUR.k===k))openDetail(k)}
+
 let qt;
 function onQ(q){U.q=q;U.res=null;findErr=null;clearTimeout(qt);if(!q.trim())return drawFind();qt=setTimeout(async()=>{drawFind();try{const fp=U.f.p;let r=await search(q.trim());if(fp){const n=r.length,ids=wanted(fp);r=(await Promise.all(r.map(async t=>(await streamsOn(t).catch(()=>[])).some(i=>ids.includes(i))?t:null))).filter(Boolean);U.cut=n>r.length}if(U.q!==q||U.f.p!==fp)return;U.res=r}catch(e){if(U.q!==q)return;findErr=e}drawFind()},350)}
 const lastSeen=t=>t.type==='movie'?t.seen||0:info(t).last;
@@ -518,7 +652,7 @@ async function openDetail(k){
 }
 function hideSheet(){flushNote();CUR=null;$('#sheet').hidden=true;document.body.style.overflow='';if(U.tab==='find')drawFind();else render(true)}
 function closeSheet(){if(history.state&&history.state.sheet)history.back();else hideSheet()}
-addEventListener('popstate',()=>{if(!$('#sheet').hidden)hideSheet();else if(U.grp){U.grp=null;U.pick=false;if(U.tab==='lib')render()}});
+addEventListener('popstate',()=>{if(!$('#sheet').hidden)hideSheet();else if(U.grp){U.grp=null;U.pick=false;if(U.tab==='lib')render()}else if(SUB[U.tab]){U.tab=SUB[U.tab];render()}});
 async function openSeason(n,quiet){const c=CUR;c.open.add(n);if(!c.eps[n])try{c.eps[n]=await season(c.id,n)}catch(e){c.eps[n]=[]}if(CUR===c&&!quiet)drawDetail();else if(CUR===c&&c.d)drawDetail()}
 function flushNote(){clearTimeout(noteT);const el=$('#note'),t=cur();if(el&&t&&(t.note||'')!==el.value){t.note=el.value;save(t,['note'])}}
 function drawDetail(){
@@ -558,6 +692,16 @@ const whenAsk=(title,fn)=>ask(title,[['Adesso',()=>fn(Date.now())],['In passato'
 function after(){if(CUR)drawDetail();else render(true)}
 const ACT={
 tab(v){U.tab=v;U.tidy=false;U.pq='';U.grp=null;U.pick=false;findErr=null;render()},
+sub(v){U.tab=v;if(v==='tonight')Object.assign(U.tn,{pick:null,err:null,none:false,shown:[]});try{history.pushState({sub:1},'')}catch(e){}render()},
+unsub(){if(history.state&&history.state.sub)history.back();else{U.tab=SUB[U.tab]||'now';render()}},
+tn(v,b){const n=U.tn,k=b.dataset.k;n[k]=k==='time'?+v:k==='mine'?!n.mine:v;n.shown=[];rollTonight()},
+again(){rollTonight()},tipk(v){U.tipk=v;render(true)},
+tipmine(){U.tipmine=!U.tipmine;drawTips()},
+nope(v){S.nope=[...S.nope.filter(x=>x!==v),v].slice(-600);saveSettings();REC=REC&&REC.filter(x=>x.type+'_'+x.id!==v);U.tab==='tips'?render(true):drawFind();toast('Non te lo consiglio più','Annulla',()=>{S.nope=S.nope.filter(x=>x!==v);saveSettings();REC=null;U.tab==='tips'?render(true):drawFind()})},
+retips(){REC=null;recErr=null;U.tab==='tips'?render(true):drawFind()},
+pushon(b,el){el.disabled=true;pushOn().catch(e=>toast(e.message||'Non riesco ad attivare gli avvisi')).finally(()=>render(true))},
+pushoff(){pushOff().catch(()=>{}).finally(()=>render(true))},
+async pushtest(){try{const g=await navigator.serviceWorker.ready;await g.showNotification('Gli avvisi funzionano',{body:'Quando esce un nuovo episodio lo saprai così.',icon:'logo-192.png',badge:'badge.png',tag:'prova'})}catch(e){toast('Il telefono non mostra avvisi: controlla i permessi')}},
 lv(v){U.lv=v;U.tidy=false;U.lq='';render()},kind(v){U.kind=v;U.lq='';render(true)},
 grp(v,b){enter(b.dataset.k,v)},ungrp:leaveGroup,
 goto(v,b){const k=b.dataset.k;hideSheet();U.lq='';enter(k,v,!!(history.state&&history.state.sheet))},
@@ -601,9 +745,9 @@ refind(){findErr=null;U.q.trim()?onQ(U.q):drawFind()},
 async savekey(b,el){const k=$('#key').value.trim();if(!k)return toast('Incolla la chiave TMDB');const old=S.key;S.key=k;el.disabled=true;
   try{await api('/configuration');saveSettings();PL=null;U.trend=null;U.f.p='';U.f.items=null;toast('Catalogo collegato');render();refresh()}catch(e){S.key=old;el.disabled=false;toast(e.message)}},
 login(){Cloud.signIn().catch(e=>{if(!/popup-closed|cancelled/.test(e.code||''))toast(e.code==='auth/popup-blocked'?'Il browser ha bloccato la finestra di Google: consentila e riprova':e.code==='auth/unauthorized-domain'?'Questo indirizzo va autorizzato in Firebase':'Accesso non riuscito. Riprova.')})},
-logout(){ask('Uscire dall\'account?',[['Esci',()=>Cloud.leave()]])},
+logout(){ask('Uscire dall\'account?',[['Esci',()=>pushOff().catch(()=>{}).then(()=>Cloud.leave())]])},
 demo(){startDemo();render()},
-exitdemo(){S.demo=false;S.titles={};S.services=[];S.folders=[];U.grp=null;seasonCache.clear();PL=null;U.trend=null;U.f.p='';U.f.items=null;U.q='';U.tab='now';if(!cloudOn)Object.assign(S,localState());render()},
+exitdemo(){S.demo=false;S.titles={};S.services=[];S.folders=[];S.nope=[];S.push=null;REC=null;U.grp=null;seasonCache.clear();PL=null;U.trend=null;U.f.p='';U.f.items=null;U.q='';U.tab='now';if(!cloudOn)Object.assign(S,localState());render()},
 export(){const b=new Blob([JSON.stringify({app:'achepunto',v:1,date:today(),services:S.services,folders:S.folders,titles:S.titles},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='a-che-punto-ero-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)},
 import(){$('#file').click()},
 impskip(n){const i=IMP.items[n];i.skip=!i.skip;render(true)},
@@ -624,6 +768,7 @@ $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
     const nf=folderList(d.folders).filter(f=>!S.folders.some(x=>x.id===f.id));if(nf.length){S.folders=[...S.folders,...nf];saveSettings()}
     toast(n?pl(n,'titolo importato','titoli importati'):'Era già tutto aggiornato');render(true)}
   catch(x){toast('Questo file non è adatto a questa app')}});
+const keyList=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
 const folderList=a=>Array.isArray(a)?a.filter(f=>f&&typeof f.id==='string'&&typeof f.name==='string'):[];
 const valid=t=>!!t&&(t.type==='tv'&&!!t.eps&&typeof t.eps==='object'||t.type==='movie')&&Number.isInteger(t.id)&&typeof t.title==='string';
 
@@ -661,14 +806,14 @@ function startDemo(){
 }
 
 /* ---------- avvio ---------- */
-function localState(){const d=readLocal(),titles={};for(const k in d.titles||{})if(valid(d.titles[k]))titles[k]=d.titles[k];return{titles,key:d.key||'',services:Array.isArray(d.services)?d.services:[],folders:folderList(d.folders)}}
+function localState(){const d=readLocal(),titles={};for(const k in d.titles||{})if(valid(d.titles[k]))titles[k]=d.titles[k];return{titles,key:d.key||'',services:Array.isArray(d.services)?d.services:[],folders:folderList(d.folders),nope:keyList(d.nope)}}
 function dropLocal(...ks){const d=readLocal();for(const k of ks)delete d[k];store.set(LS,JSON.stringify(d))}
 function onUser(u){
   Cloud.unwatch();S.user=u;S.sync=null;
-  if(!u){S.titles={};S.key='';S.services=[];S.folders=[];U.grp=null;ready=true;if(CUR)hideSheet();return render()}
-  S.demo=false;S.titles={};S.key='';S.services=[];S.folders=[];U.grp=null;ready=false;render();
+  if(!u){S.titles={};S.key='';S.services=[];S.folders=[];S.nope=[];S.push=null;REC=null;U.grp=null;ready=true;if(CUR)hideSheet();return render()}
+  S.demo=false;S.titles={};S.key='';S.services=[];S.folders=[];S.nope=[];S.push=null;REC=null;U.grp=null;ready=false;render();
   let gotT=false,gotS=false,moved=false,movedS=false;
-  const check=()=>{if(gotT&&gotS&&!ready){ready=true;render();refresh()}};
+  const check=()=>{if(gotT&&gotS&&!ready){ready=true;render();refresh();follow()}};
   Cloud.watch((ch,meta)=>{
     let ext=false;S.sync=meta;
     for(const c of ch){if(c.data===null){if(S.titles[c.k]){delete S.titles[c.k];ext=true}}else if(valid(c.data)&&!(c.mine&&S.titles[c.k])){S.titles[c.k]=c.data;ext=true}}
@@ -677,21 +822,23 @@ function onUser(u){
     if(!meta.cache||ch.length)gotT=true;
     if(ready&&ext)soft();check();
   },(d,cache)=>{
-    const was=JSON.stringify(S.folders);if(d){S.key=d.key||'';S.services=d.services||[];S.folders=folderList(d.folders)}
+    const was=JSON.stringify(S.folders);if(d){S.key=d.key||'';S.services=d.services||[];S.folders=folderList(d.folders);S.nope=keyList(d.nope)}
     if(!cache&&!movedS){movedS=true;const l=localState();const nf=l.folders.filter(f=>!S.folders.some(x=>x.id===f.id));if(!S.key&&l.key||nf.length){if(!S.key){S.key=l.key;S.services=l.services}S.folders=[...S.folders,...nf];saveSettings()}dropLocal('folders','key','services')}
     if(d||!cache)gotS=true;if(ready&&was!==JSON.stringify(S.folders)){if(U.grp&&U.grp.kind==='fold'&&!S.folders.some(f=>f.id===U.grp.v))U.grp=null;soft()}check();
   },syncErr);
+  if(Cloud.watchPush)Cloud.watchPush(d=>{const a=S.push&&S.push.vapid;S.push=d;if(d&&d.vapid!==a){if(pushIs())subscribe().catch(()=>{});if(ready&&U.tab==='me')soft()}});
   setTimeout(()=>{if(S.user===u&&!ready){ready=true;render()}},8000);
 }
 if(PREVIEW)startDemo();
 else if(cloudOn)Cloud.init(window.FIREBASE_CONFIG,onUser,window.FIREBASE_EMULATOR);
 else Object.assign(S,localState());
 render();
-if(!cloudOn)refresh();
+if(!cloudOn){refresh();follow()}
 if('serviceWorker'in navigator&&isSecureContext&&!PREVIEW){
   /* controlla gli aggiornamenti all'apertura e ogni volta che si torna sull'app */
   let had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{});
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&typeof e.data.apri==='string'){GO=e.data.apri;follow()}});
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}toast('Nuova versione pronta','Aggiorna',()=>location.reload());clearTimeout(tt)});
 }
 }

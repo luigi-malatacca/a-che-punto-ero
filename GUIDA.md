@@ -39,3 +39,14 @@ Apri `config.js` e sostituisci `null` con il blocco copiato:
 3. Tre puntini in alto a destra > Aggiungi a schermata Home (o Installa app).
 
 I menu di Firebase possono apparire in inglese o con nomi leggermente diversi.
+
+## 7. Avvisi dei nuovi episodi
+
+Ogni mattina GitHub controlla le uscite (`.github/workflows/avvisi.yml`, codice in `avvisi/`). Serve un segreto, da impostare una volta:
+
+1. Firebase: Impostazioni progetto > Account di servizio > Genera nuova chiave privata. Scarica un file JSON.
+2. GitHub: Settings > Secrets and variables > Actions > New repository secret. Nome `FIREBASE_SERVICE_ACCOUNT`, valore l'intero contenuto del file.
+3. Cancella il file dal telefono o dal computer: dà pieno accesso ai dati.
+4. GitHub: Actions > Avvisi nuovi episodi > Run workflow. Poi nell'app: profilo > Attiva gli avvisi.
+
+I registri di Actions sono pubblici: contengono solo numeri, mai titoli o email.
