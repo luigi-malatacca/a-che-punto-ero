@@ -1,9 +1,48 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Ognuno legge e scrive soltanto i propri dati.
+    function dentro() {
+      return request.auth != null;
+    }
+    // vero se "uid" ha accettato il collegamento con chi sta chiedendo
+    function amico(uid) {
+      return dentro() && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid));
+    }
+
+    // Ognuno legge e scrive i propri dati.
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if dentro() && request.auth.uid == uid;
+    }
+    // Chi e' collegato legge i titoli, e nient'altro.
+    match /users/{uid}/titles/{titolo} {
+      allow read: if amico(uid);
+    }
+    // Chi e' collegato puo' lasciare un consiglio.
+    match /users/{uid}/inbox/{consiglio} {
+      allow create, update: if amico(uid)
+        && (resource == null || resource.data.from == request.auth.uid)
+        && request.resource.data.keys().hasOnly(['from', 'type', 'id', 'title', 'year', 'poster', 'msg', 't'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.title is string && request.resource.data.title.size() <= 300
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 400;
+    }
+    // Inviti: si aprono solo conoscendo il codice, valgono un giorno e una volta sola.
+    match /invites/{codice} {
+      allow get: if dentro();
+      allow create: if dentro()
+        && request.resource.data.keys().hasOnly(['from', 'name', 'exp', 'by', 'byName'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.by == null
+        && request.resource.data.exp is int
+        && request.resource.data.exp <= request.time.toMillis() + 90000000;
+      allow update: if dentro()
+        && resource.data.by == null
+        && resource.data.from != request.auth.uid
+        && resource.data.exp > request.time.toMillis()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['by', 'byName']);
+      allow delete: if dentro()
+        && (resource.data.from == request.auth.uid || resource.data.by == request.auth.uid);
     }
   }
 }
