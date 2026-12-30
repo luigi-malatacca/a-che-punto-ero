@@ -3,14 +3,15 @@
    mai titoli, email o altri dati delle persone. */
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 import * as webpush from 'web-push';
-import { novita, messaggio } from './novita.mjs';
+import { novita, messaggio, dedicaDi } from './novita.mjs';
 
 const SITO = 'https://luigi-malatacca.github.io/a-che-punto-ero/';
 const PERSONE_MAX = 20, TELEFONI_MAX = 5;
 // solo i servizi di avvisi dei browser: nient'altro può essere contattato
 const AMMESSI = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
-const prova = process.env.PROVA === 'true';
+const prova = process.env.PROVA === 'true', verifica = process.env.VERIFICA === 'true';
 
 if (!process.env.FIREBASE_SERVICE_ACCOUNT) { console.error('Manca il segreto FIREBASE_SERVICE_ACCOUNT.'); process.exit(1); }
 let conto;
@@ -41,13 +42,27 @@ function tmdb(chiave) {
 
 const persone = (await db.collection('users').listDocuments()).slice(0, PERSONE_MAX);
 let inviati = 0, guasti = 0, n = 0;
+const perLei = async id => { try { return /^federica\b/i.test((await getAuth().getUser(id)).displayName || ''); } catch { return null; } };
+async function manda(telefoni, msg) {
+  let ok = false;
+  for (const t of telefoni) {
+    let sub; try { sub = JSON.parse(t.data().sub); } catch { }
+    if (!sub || !AMMESSI.test(sub.endpoint || '')) { await t.ref.delete(); continue; }
+    try { await webpush.sendNotification(sub, JSON.stringify(msg), { TTL: 60 * 60 * 20, urgency: 'normal' }); inviati++; ok = true; }
+    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) await t.ref.delete(); else { guasti++; console.log(`Persona ${n}: invio non riuscito (${e.statusCode || 'rete'}).`); } }
+  }
+  return ok;
+}
 for (const p of persone) {
   n++;
   try {
     const stato = p.collection('meta').doc('push'), s = (await stato.get()).data() || {};
     if (s.vapid !== chiavi.publicKey) await stato.set({ vapid: chiavi.publicKey }, { merge: true });
     const telefoni = (await p.collection('devices').limit(TELEFONI_MAX).get()).docs;
+    if (verifica) { const s1 = await perLei(p.id); console.log(`Persona ${n}: ${telefoni.length} telefoni con avvisi, destinataria della dedica: ${s1 == null ? 'non leggibile' : s1 ? 'sì' : 'no'}.`); continue; }
     if (!telefoni.length) { console.log(`Persona ${n}: nessun telefono con avvisi.`); continue; }
+    const ded = prova ? null : dedicaDi(oggi);
+    if (ded && s.ded !== oggi && await perLei(p.id) && await manda(telefoni, ded)) { await stato.set({ ded: oggi }, { merge: true }); console.log(`Persona ${n}: avviso speciale inviato.`); }
     let msg, segna = false;
     if (prova) msg = { title: 'Avvisi collegati', body: 'Da domani ti avviso quando esce un nuovo episodio.', apri: 'cal', tag: 'prova' };
     else {
@@ -62,13 +77,7 @@ for (const p of persone) {
       if (r.errori && !r.out.length && r.errori > 5) { guasti++; continue; } // riprova al prossimo giro
       msg = messaggio(r.out); segna = true;
     }
-    let ok = !msg;
-    if (msg) for (const t of telefoni) {
-      let sub; try { sub = JSON.parse(t.data().sub); } catch { }
-      if (!sub || !AMMESSI.test(sub.endpoint || '')) { await t.ref.delete(); continue; }
-      try { await webpush.sendNotification(sub, JSON.stringify(msg), { TTL: 60 * 60 * 20, urgency: 'normal' }); inviati++; ok = true; }
-      catch (e) { if (e.statusCode === 404 || e.statusCode === 410) await t.ref.delete(); else { guasti++; console.log(`Persona ${n}: invio non riuscito (${e.statusCode || 'rete'}).`); } }
-    }
+    const ok = !msg || await manda(telefoni, msg);
     if (segna && ok) await stato.set({ last: oggi }, { merge: true });
   } catch (e) { guasti++; console.log(`Persona ${n}: errore ${e.code || e.name || ''}.`); }
 }

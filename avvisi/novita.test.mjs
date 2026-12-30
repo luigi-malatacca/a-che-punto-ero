@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { novita, daSeguire, messaggio } from './novita.mjs';
+import { novita, daSeguire, messaggio, dedicaDi } from './novita.mjs';
 const eps = (s, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [s + 'x' + (i + 1), 0]));
 const tv = x => ({ type: 'tv', id: 1, title: 'A', eps: eps(1, 4), seasons: [{ n: 1, c: 8 }], air: { s: 1, n: 4 }, up: [], ended: false, stop: false, ...x });
 const DA = '2026-12-29', A = '2026-12-30';
@@ -29,4 +29,7 @@ test('già visto, niente di nuovo, errori', async () => {
 test('più novità insieme', () => {
   const m = messaggio([{ k: 'tv_1', titolo: 'A', s: 2, da: 1, a: 8, n: 8 }, { k: 'movie_2', titolo: 'B', film: true }]);
   assert.equal(m.title, '2 novità da vedere'); assert.equal(m.body, 'A (S2 E1–8), B (il film è uscito)'); assert.equal(m.apri, 'cal');
+});
+test('giorni speciali', () => {
+  assert.equal(dedicaDi('2026-12-31').apri, 'dedica-anno'); assert.equal(dedicaDi('2027-11-23').apri, 'dedica-compleanno'); assert.equal(dedicaDi('2026-12-30'), null);
 });

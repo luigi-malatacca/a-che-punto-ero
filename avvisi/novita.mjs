@@ -62,3 +62,10 @@ export function messaggio(l) {
   const v = l.slice(0, 6).map(x => x.titolo + ' (' + ep(x) + ')').join(', ');
   return { title: l.length + ' novità da vedere', body: v + (l.length > 6 ? ' e altre ' + (l.length - 6) : ''), apri: 'cal', tag: 'novita' };
 }
+
+/* giorni speciali: un invito ad aprire l'app, senza svelare la dedica */
+const SPECIALI = { '11-23': 'compleanno', '12-28': 'anniversario', '12-31': 'anno' };
+export function dedicaDi(oggi) {
+  const k = SPECIALI[oggi.slice(5)];
+  return k ? { title: 'C\'è qualcosa per te', body: 'Tocca il segnalibro.', apri: 'dedica-' + k, tag: 'dedica' } : null;
+}

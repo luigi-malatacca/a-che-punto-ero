@@ -8,6 +8,10 @@ on:
         description: Manda solo un messaggio di prova
         type: boolean
         default: false
+      verifica:
+        description: Controlla soltanto, senza mandare niente
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: write
@@ -30,6 +34,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PROVA: ${{ inputs.prova }}
+          VERIFICA: ${{ inputs.verifica }}
       # GitHub spegne i controlli programmati dopo 60 giorni senza modifiche: questo li tiene accesi
       - if: always()
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/avvisi.yml/enable"

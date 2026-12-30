@@ -1,5 +1,5 @@
 {
-const VERSION='1.0';
+const VERSION='1.0.1';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -724,7 +724,7 @@ const pushBox=()=>!S.user?'':`<h2>Avvisi</h2><p>Un messaggio la mattina, quando 
   :'<p class="note">Manca ancora l\'ultimo passaggio di configurazione: appena è fatto, qui compare il pulsante per attivarli.</p>'}`;
 /* aperta da un avviso */
 let GO=null;try{GO=new URLSearchParams(location.search).get('apri');if(GO)history.replaceState(null,'',location.pathname)}catch(e){}
-function follow(){if(!GO||!ready)return;const k=GO;GO=null;if(k==='cal')ACT.tab('cal');else if(/^(tv|movie)_\d+$/.test(k)&&S.titles[k]&&!(CUR&&CUR.k===k))openDetail(k)}
+function follow(){if(!GO||!ready)return;const k=GO;GO=null;if(k==='cal')ACT.tab('cal');else if(k.startsWith('dedica-')){const d=Object.hasOwn(DED,k.slice(7))&&DED[k.slice(7)];if(d){store.set('achepunto:ded',today());showDed(d)}}else if(/^(tv|movie)_\d+$/.test(k)&&S.titles[k]&&!(CUR&&CUR.k===k))openDetail(k)}
 
 let qt;
 function onQ(q){U.q=q;U.res=null;findErr=null;clearTimeout(qt);if(!q.trim())return drawFind();qt=setTimeout(async()=>{drawFind();try{const fp=U.f.p;let r=await search(q.trim());if(fp){const n=r.length,ids=wanted(fp);r=(await Promise.all(r.map(async t=>(await streamsOn(t).catch(()=>[])).some(i=>ids.includes(i))?t:null))).filter(Boolean);U.cut=n>r.length}if(U.q!==q||U.f.p!==fp)return;U.res=r}catch(e){if(U.q!==q)return;findErr=e}drawFind()},350)}
