@@ -136,3 +136,9 @@ ol{padding-left:22px;margin:12px 0 0}li{margin-top:6px}
 #ask{align-content:end}#incode{text-transform:uppercase}
 .tri-tab.four{grid-template-columns:repeat(4,minmax(0,1fr))}.four button{font-size:15px}
 .rimg{display:block;width:min(100%,400px);margin:18px auto 0;border-radius:20px;border:1.5px solid var(--line)}
+#ded{position:fixed;inset:0;z-index:90;background:#0b1012;color:#f2f6f5;display:grid;place-items:center;overflow-y:auto;padding:max(28px,env(safe-area-inset-top)) 28px max(28px,env(safe-area-inset-bottom));animation:ap .6s}
+#ded>div{width:100%;max-width:440px}#ded .mark{width:44px;height:66px;display:block;margin-bottom:34px}#ded .mark .pl{fill:#0b1012;stroke:#0b1012}
+#ded h1{font-size:40px;font-weight:800;color:var(--acc)}#ded p{font-size:25px;line-height:1.4;margin-top:16px;text-wrap:pretty}
+#ded .an{font-size:18px;color:#a5b3b2}#ded .an b{font-size:34px;color:#f2f6f5;font-weight:800}#ded .fi{font-size:30px;font-weight:700;margin-top:26px}#ded .btn{margin-top:44px}
+#ded>div>*{animation:ap 1.1s .3s both}#ded h1{animation-delay:.9s}#ded h1~p{animation-delay:1.7s}#ded h1~.an{animation-delay:2.7s}#ded h1~.fi{animation-delay:3.3s}#ded>div>.btn{animation-delay:3.9s}
+@keyframes ap{from{opacity:0}}

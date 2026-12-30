@@ -1,5 +1,5 @@
 {
-const VERSION='0.9';
+const VERSION='1.0';
 const IMG='https://image.tmdb.org/t/p/';
 const LS='achepunto:v1';
 const PREVIEW=!!window.PREVIEW_ONLY;
@@ -525,6 +525,26 @@ VIEW.tonight=v=>{
     :`<div class="empty">${n.src==='new'&&!seeds().length?'Per proporti qualcosa di nuovo mi servono i tuoi voti: dai 4 o 5 stelle ai titoli che hai amato.':n.src==='tog'&&!Object.values(S.tog).some(x=>!x.done)?'La vostra lista è vuota: apri un titolo e tocca «Da vedere insieme».':'Niente che vada bene con queste scelte. Prova ad allungare il tempo o a cambiare filtro.'}</div>`}</div>`;
 };
 
+/* ---------- per Fina ---------- */
+const DED={
+  compleanno:{g:'11-23',t:'di tutte le storie che ho visto, la mia preferita resta la tua. Buon compleanno.'},
+  anniversario:{g:'12-28',dal:2007,t:'se mi chiedono a che punto siamo, rispondo: ancora all\'inizio, e non vedo l\'ora di vedere il resto.'},
+  anno:{g:'12-31',t:'grazie per tutte le sere sullo stesso divano. L\'anno prossimo, stesso posto, stessa persona.'}};
+let DEDP='';try{DEDP=new URLSearchParams(location.search).get('dedica')||''}catch(e){}
+const dedToday=()=>S.user&&/^federica\b/i.test(S.user.name)?Object.values(DED).find(x=>x.g===today().slice(5)):null;
+function showDed(d){
+  if($('#ded'))return;const n=d.dal?new Date().getFullYear()-d.dal:0,el=document.createElement('div');
+  el.id='ded';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Per Fina');
+  el.innerHTML=`<div>${$('.mark').outerHTML}<h1>Per Fina,</h1><p>${esc(d.t)}</p>${n>0?`<p class="an"><b>${n}</b> ${n===1?'anno':'anni'} insieme</p>`:''}<p class="fi">Gì</p><button class="btn g" data-act="dedx">Chiudi</button></div>`;
+  document.body.append(el);el.querySelector('button').focus({preventScroll:true});
+}
+/* una volta al giorno, alla prima apertura; poi si rilegge toccando il segnalibro */
+function dedica(){
+  const b=$('.brand');if(DEDP&&Object.hasOwn(DED,DEDP)){const d=DED[DEDP];DEDP='';return showDed(d)}
+  const d=dedToday();if(d){b.dataset.act='ded';b.style.cursor='pointer'}else{delete b.dataset.act;b.style.cursor=''}
+  if(d&&ready&&!document.hidden&&store.get('achepunto:ded')!==today()){store.set('achepunto:ded',today());showDed(d)}
+}
+
 /* ---------- riepilogo ---------- */
 const RC={url:'',file:null,n:0,y:null};
 const yearOf=w=>new Date(w).getFullYear();
@@ -891,6 +911,7 @@ tell(){const f=pal(),k=CUR.k,m=(CUR.d&&CUR.d.meta)||S.titles[k]||(P.titles||{})[
   $('#ask').innerHTML=`<div role="dialog" aria-modal="true"><h3>Consiglia «${esc(m.title)}» a ${esc(f.name)}</h3><textarea id="tellmsg" rows="3" maxlength="300" aria-label="Messaggio" placeholder="Aggiungi un messaggio, se vuoi"></textarea><button class="btn" data-act="tellgo">Invia</button><button class="btn g" data-act="ask">Annulla</button></div>`;$('#ask').hidden=false;$('#tellmsg').focus();
   askF=[async()=>{const msg=$('#tellmsg').value.trim().slice(0,300);$('#ask').hidden=true;try{await slow(Cloud.sendTip(f.id,(S.user.uid+'_'+k).slice(0,200),{type:m.type,id:m.id,title:String(m.title).slice(0,300),year:m.year||'',poster:m.poster||null,msg,t:Date.now()}));toast('Inviato a '+f.name)}catch(e){palErr(e)}}]},
 tellgo(){askF[0]()},
+ded(){const d=dedToday();if(d)showDed(d)},dedx(){const e=$('#ded');if(e)e.remove()},
 sub(v){U.tab=v;if(v==='recap'){RC.y=null}if(v==='pal')P.err='';if(v==='tonight')Object.assign(U.tn,{pick:null,err:null,none:false,shown:[]});try{history.pushState({sub:1},'')}catch(e){}render()},
 unsub(){if(history.state&&history.state.sub)history.back();else{U.tab=SUB[U.tab]||'now';render()}},
 tn(v,b){const n=U.tn,k=b.dataset.k;n[k]=k==='time'?+v:k==='mine'?!n.mine:v;n.shown=[];rollTonight()},
@@ -961,8 +982,8 @@ impgo(){const q=IMP.items.some(x=>x.k==='movie'&&x.s==='?'&&x.hit&&!x.skip);if(q
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&ACT[b.dataset.act]){e.preventDefault();ACT[b.dataset.act](b.dataset.v,b)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.in==='q')onQ(t.value);else if(t.dataset.in==='palq'){P.q=t.value;P.max=0;drawPal()}else if(t.dataset.in==='pq'){U.pq=t.value;drawServices()}else if(t.dataset.in==='lq'){U.lq=t.value;drawLib()}else if(t.id==='note'){clearTimeout(noteT);noteT=setTimeout(flushNote,700)}});
 document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c==='impdate'){if(isDay(t.value)&&t.value<=today())IMP.date=t.value}else if(c==='pallf'||c==='palsort'){P[c==='pallf'?'lf':'sort']=t.value;P.max=0;t.blur();drawPal()}else if(c==='gf'||c==='gs'){U[c]=t.value;if(c==='gs')store.set('achepunto:gs',t.value);t.blur();render(true)}else if(c==='fs'||c==='fg'){U.f[c[1]]=t.value;t.blur();browse()}else if(c==='ls'){U.ls=t.value;drawLib()}else if(c==='seen'){const f=cur();if(!f)return;if(t.value>today()){t.value=today()}f.seen=t.value?parse(t.value).getTime()+432e5:0;save(f,['seen'])}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fname'){e.preventDefault();return ACT.name()}if(e.key!=='Escape')return;if(!$('#ask').hidden)$('#ask').hidden=true;else if(!$('#sheet').hidden)closeSheet()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else refresh()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fname'){e.preventDefault();return ACT.name()}if(e.key!=='Escape')return;if($('#ded'))return ACT.dedx();if(!$('#ask').hidden)$('#ask').hidden=true;else if(!$('#sheet').hidden)closeSheet()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNote();else{refresh();dedica()}});
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(d.app==='achepunto-elenco'&&Array.isArray(d.items))return S.demo?toast('Prima esci dalla prova'):startImport(d);if(d.app!=='achepunto'||!d.titles)throw 0;let n=0;
     for(const k in d.titles){const t=d.titles[k],o=S.titles[k];if(!valid(t)||k!==kOf(t))continue;if(!o||(t.u||0)>(o.u||0)){save(t);n++}}
@@ -1014,7 +1035,7 @@ function onUser(u){
   if(!u){S.titles={};S.key='';S.services=[];S.folders=[];S.nope=[];S.push=null;S.friends={};S.inbox={};palStop();togStop();REC=null;U.grp=null;ready=true;if(CUR)hideSheet();return render()}
   S.demo=false;S.titles={};S.key='';S.services=[];S.folders=[];S.nope=[];S.push=null;S.friends={};S.inbox={};palStop();togStop();REC=null;U.grp=null;ready=false;render();
   let gotT=false,gotS=false,moved=false,movedS=false;
-  const check=()=>{if(gotT&&gotS&&!ready){ready=true;render();refresh();follow()}};
+  const check=()=>{if(gotT&&gotS&&!ready){ready=true;render();refresh();follow();dedica()}};
   Cloud.watch((ch,meta)=>{
     let ext=false;S.sync=meta;
     for(const c of ch){if(c.data===null){if(S.titles[c.k]){delete S.titles[c.k];ext=true}}else if(valid(c.data)&&!(c.mine&&S.titles[c.k])){S.titles[c.k]=c.data;ext=true}}
@@ -1040,6 +1061,7 @@ else if(cloudOn)Cloud.init(window.FIREBASE_CONFIG,onUser,window.FIREBASE_EMULATO
 else Object.assign(S,localState());
 render();
 if(!cloudOn){refresh();follow()}
+if(DEDP)dedica();
 if('serviceWorker'in navigator&&isSecureContext&&!PREVIEW){
   /* controlla gli aggiornamenti all'apertura e ogni volta che si torna sull'app */
   let had=!!navigator.serviceWorker.controller;
