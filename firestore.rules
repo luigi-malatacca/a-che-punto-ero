@@ -26,6 +26,16 @@ service cloud.firestore {
         && request.resource.data.title is string && request.resource.data.title.size() <= 300
         && request.resource.data.msg is string && request.resource.data.msg.size() <= 400;
     }
+    // Lista in comune: solo le due persone, e solo finche' sono collegate.
+    function altro(coppia) {
+      return coppia.split('_')[0] == request.auth.uid ? coppia.split('_')[1] : coppia.split('_')[0];
+    }
+    match /pairs/{coppia}/list/{titolo} {
+      allow read, delete: if dentro() && request.auth.uid in coppia.split('_') && amico(altro(coppia));
+      allow create, update: if dentro() && request.auth.uid in coppia.split('_') && amico(altro(coppia))
+        && request.resource.data.keys().hasOnly(['type', 'id', 'title', 'year', 'poster', 'by', 't', 'done', 'doneBy'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 300;
+    }
     // Inviti: si aprono solo conoscendo il codice, valgono un giorno e una volta sola.
     match /invites/{codice} {
       allow get: if dentro();
